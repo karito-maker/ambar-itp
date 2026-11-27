@@ -19,7 +19,6 @@ ion-content { --background:#f6f4ef; --color:#282729; }
 .period { color:#bca482; }
 .entry-subtitle { margin:0 0 26px; font-size:17px; letter-spacing:.04em; color:#f3eae6; font-weight:400; }
 .entry-description { margin:0; max-width:415px; font-size:13px; line-height:1.9; color:#e3d1d4; }
-.entry-foot { display:flex; justify-content:space-between; gap:18px; border-top:1px solid #765664; padding-top:19px; font-size:10px; color:#cfb7bf; line-height:1.7; }
 .entry-form { background:#fffefa; border:1px solid #ddd8d0; border-left:0; padding:clamp(35px,5.8vw,80px); display:flex; flex-direction:column; justify-content:center; }
 .form-overline { display:flex; justify-content:space-between; color:#7a6967; font-size:10px; font-weight:650; letter-spacing:.14em; border-bottom:1px solid #dfdbd3; padding-bottom:20px; margin-bottom:48px; }
 .entry-form h2 { font-family:Georgia,'Times New Roman',serif; font-weight:400; font-size:36px; line-height:1.2; color:#282729; margin:0 0 12px; letter-spacing:-.03em; }
@@ -107,7 +106,6 @@ ion-content { --background:#f6f4ef; --color:#282729; }
 .student-panel h2 { font-family:Georgia,serif; font-size:29px; font-weight:400; margin:13px 0; }
 .student-panel p { line-height:1.8; font-size:13px; color:#6e6964; max-width:690px; }
 .student-panel a { display:inline-block; margin-top:10px; font-weight:700; font-size:12px; }
-.workspace-footer { margin-top:56px; border-top:1px solid #dcd7cf; padding:17px 0; font-size:10px; color:#8b817d; display:flex; justify-content:space-between; gap:12px; }
 @media(max-width:960px) {
   .entry-layout { padding:22px; grid-template-columns: minmax(0,1fr) minmax(320px,1fr); }
   .entry-brand { min-height:560px; padding:35px; }
@@ -122,7 +120,6 @@ ion-content { --background:#f6f4ef; --color:#282729; }
   .entry-brand-body { margin:28px 0 6px; }
   .entry-brand h1 { font-size:clamp(38px,10vw,58px); }
   .entry-description { font-size:12px; }
-  .entry-foot { display:none; }
   .entry-form { border:0; padding:34px 24px; }
   .form-overline { margin-bottom:26px; }
   .workspace { display:block; }
@@ -141,7 +138,6 @@ ion-content { --background:#f6f4ef; --color:#282729; }
 @media(max-width:420px) {
   .section-top { align-items:start; flex-direction:column; }
   .module-row { padding:14px 13px; gap:8px; grid-template-columns:33px minmax(0,1fr) 20px; }
-  .workspace-footer { flex-direction:column; }
   .metrics { grid-template-columns:1fr 1fr 1fr; }
   .metrics>div { padding:13px 8px; }
 }
@@ -435,3 +431,12 @@ ion-content { --background:#f6f4ef; --color:#282729; }
 .entry-form .recovery-form{width:100%;text-align:left;margin:6px 0 15px}
 .entry-form .entry-access-note{margin:20px auto 0;max-width:420px;text-align:center!important;line-height:1.8;font-size:12px}
 @media(max-width:730px){.entry-form .recovery-link{font-size:12px;min-height:46px;padding:10px 7px}.entry-form .entry-access-note{text-align:center!important}}
+
+/* El pie único ahora sigue a la pantalla de acceso y a los portales. */
+.entry-layout, .workspace {
+  box-sizing: border-box;
+  min-height: calc(100dvh - 62px - 76px);
+}
+@media (max-width: 730px) {
+  .entry-layout, .workspace { min-height: calc(100dvh - 62px - 115px); }
+}

@@ -1,3 +1,4 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 // TecPlus - Portal de acceso, administración y docente
 // Incluye Mis grupos, Mis horarios y Alumnos relacionados académicamente.
 import { Component, ChangeDetectorRef, OnInit, ViewChild } from '@angular/core';
@@ -140,7 +141,7 @@ interface SolicitudCarga { id_solicitud:number; fk_grupo:string; nombre_materia:
   templateUrl: 'home.page.html',
   styleUrls: ['home.page.scss'],
   standalone: true,
-  imports: [
+  imports: [SiteFooterComponent, 
     FormsModule, CommonModule, HttpClientModule, IonHeader, IonToolbar,
     IonContent, IonItem, IonInput, IonButton, RouterLink
   ]
@@ -163,6 +164,14 @@ export class HomePage implements OnInit {
     if(!f.identificador.trim()||!f.codigo.trim()||!f.nombre.trim()||!f.apellido_paterno.trim()||!f.apellido_materno.trim()||f.contrasena.length<10||f.contrasena!==f.confirmacion||!f.telefono.trim()||!f.correo_personal.trim()||!f.calle.trim()||!f.numero_exterior.trim()||!f.colonia.trim()||!f.codigo_postal.trim()||!f.ciudad.trim()||!f.municipio.trim()||!f.estado.trim()||!f.pais.trim()){
       this.errorActivacion='Completa los campos obligatorios de identidad, contacto y domicilio, además de una contraseña de 10 caracteres que coincida con su confirmación.';return;
     }
+    if(!f.identificador.includes('@')){
+      const fecha=f.fecha_nacimiento;
+      const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
+      const hoy=new Date();
+      const edad=m ? hoy.getFullYear()-Number(m[1]) - ((hoy.getMonth()+1<Number(m[2])||(hoy.getMonth()+1===Number(m[2])&&hoy.getDate()<Number(m[3])))?1:0) : -1;
+      const fechaValida=!!m && (()=>{const d=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));return d.getUTCFullYear()===Number(m[1])&&d.getUTCMonth()+1===Number(m[2])&&d.getUTCDate()===Number(m[3]);})();
+      if(!fechaValida || edad<16 || edad>100){this.errorActivacion='La edad del estudiante debe estar entre 16 y 100 años cumplidos.';return;}
+    }
     this.activando=true;
     this.http.post<any>(`http://${this.ipServidor.trim()}/api_ionic/registro.php`,{accion:'tp_activarInvitacion',...f}).pipe(timeout(16000)).subscribe({
       next:r=>{this.activando=false;if(r?.status==='success'){
@@ -176,7 +185,7 @@ export class HomePage implements OnInit {
   recuperacionAbierta=false;
   identificadorRecuperacion='';mensajeRecuperacion='';errorRecuperacion='';enviandoRecuperacion=false;
   solicitarRecuperacion():void {
-    if(this.enviandoRecuperacion||this.identificadorRecuperacion.trim().length<3)return;
+    if(this.enviandoRecuperacion||!this.identificadorRecuperacion.trim())return;
     this.enviandoRecuperacion=true;this.errorRecuperacion='';this.mensajeRecuperacion='';
     this.http.post<any>(`http://${this.ipServidor.trim()}/api_ionic/registro.php`,{accion:'tp_solicitarClave',identificador:this.identificadorRecuperacion.trim()}).pipe(timeout(12000)).subscribe({
       next:r=>{this.enviandoRecuperacion=false;if(r?.status==='success')this.mensajeRecuperacion=r.mensaje;else this.errorRecuperacion=r?.mensaje||'No se pudo solicitar.';this.cdr.detectChanges();},
@@ -216,7 +225,21 @@ ipServidor: string =
   errorAlumnosRelacionados = '';
   private versionConsultaAlumnos = 0;
 
+  fechaAsistencia:string=new Date().toISOString().slice(0,10); ofertaAsistencia=''; listaAsistencia:any[]=[]; cargandoAsistencia=false;
+  get opcionesAsistencia():GrupoDocente[]{return this.gruposDocente.filter(g=>Number(g.id_materia)>0);}
+  cargarListaAsistencia():void{
+    const [id_grupo,id]=this.ofertaAsistencia.split('|');const id_materia=Number(id);this.listaAsistencia=[];
+    if(!id_grupo||!id_materia||!this.fechaAsistencia)return;
+    this.cargandoAsistencia=true;this.apiExtensionDocente('tp_listaAsistenciaDocente',{id_grupo,id_materia,fecha:this.fechaAsistencia},r=>{this.listaAsistencia=r.alumnos||[];this.cargandoAsistencia=false;});
+  }
+  registrarAsistencia(n_control:string,estado:string):void{
+    const [id_grupo,id]=this.ofertaAsistencia.split('|');const id_materia=Number(id);if(!id_grupo||!id_materia)return;
+    this.apiExtensionDocente('tp_guardarAsistenciaDocente',{id_grupo,id_materia,fecha:this.fechaAsistencia,n_control,estado},()=>{
+      const row=this.listaAsistencia.find(a=>a.n_control===n_control);if(row)row.estado=estado;
+    });
+  }
   horariosInscritosAlumno:HorarioReferencia[]=[];
+  get materiasInscritasResumen():HorarioReferencia[]{return [...new Map(this.horariosInscritosAlumno.map(h=>[h.id_grupo+'|'+h.nombre_materia,h])).values()];}
   horarioAlumnoConfirmado=false;
   opcionesHorarioOmitidas=0;
   totalOfertasHorario=0;
@@ -268,31 +291,21 @@ ipServidor: string =
   async irASeccionDocente(seccion: 'grupos' | 'horarios' | 'alumnos' | 'calificaciones'): Promise<void> {
     if (!this.sesionIniciada || this.rolActual !== 'docente' || !this.contenido) return;
 
-    const destinos: Record<'grupos' | 'horarios' | 'alumnos' | 'calificaciones', string> = {
-      grupos: 'grupos',
-      horarios: 'horarios',
-      alumnos: 'alumnos',
-      calificaciones: 'calificaciones-docente'
-    };
-
-    const seccionDestino = document.getElementById(destinos[seccion]);
-    if (!seccionDestino) return;
-
     this.seccionDocente = seccion;
     this.cdr.detectChanges();
+    await this.contenido.scrollToTop(200);
+  }
 
-    // ion-content usa un contenedor interno de scroll; no basta con cambiar un #ancla.
-    const scrollElement = await this.contenido.getScrollElement();
-    const destinoY = Math.max(
-      0,
-      scrollElement.scrollTop +
-        seccionDestino.getBoundingClientRect().top -
-        scrollElement.getBoundingClientRect().top - 14
-    );
-    await this.contenido.scrollToPoint(0, destinoY, 350);
-    if (this.sesionIniciada && this.rolActual === 'docente') {
-      seccionDestino.focus({ preventScroll: true });
-    }
+  filtroMateriaAlumnos = '';
+  abrirGrupoDocente(grupo:string,materia:number,calificar:boolean):void {
+    const key=grupo+'|'+materia;
+    if(calificar){this.seleccionarGrupoMateria(key);void this.irASeccionDocente('calificaciones');}
+    else {this.filtroMateriaAlumnos=key;this.ofertaAsistencia=key;this.cargarListaAsistencia();void this.irASeccionDocente('alumnos');}
+  }
+  calificarAlumnoDirecto(alumno:AlumnoRelacionado):void {
+    this.seleccionarGrupoMateria(alumno.id_grupo+'|'+alumno.id_materia);
+    this.calificacionForm.n_control=alumno.n_control;
+    void this.irASeccionDocente('calificaciones');
   }
 
   cambiarSeccionAlumno(seccion: 'inicio' | 'horario' | 'calificaciones' | 'kardex'): void {
@@ -442,8 +455,7 @@ ipServidor: string =
   filtroGrupoAlumnos: string | null = null;
 
   get alumnosRelacionadosFiltrados(): AlumnoRelacionado[] {
-    return this.filtroGrupoAlumnos === null ? this.alumnosRelacionados :
-      this.alumnosRelacionados.filter(a => a.id_grupo === this.filtroGrupoAlumnos);
+    return this.alumnosRelacionados.filter(a => !this.filtroMateriaAlumnos || (a.id_grupo+'|'+a.id_materia)===this.filtroMateriaAlumnos);
   }
 
   filtroGrupoHistorial: string | null = null;
@@ -998,7 +1010,7 @@ ipServidor: string =
     this.mensajeCalificacion = '';
     this.errorCalificacion = '';
     this.calificacionForm = { id_grupo: null, id_materia:0, n_control: '', periodo: '', tipo_calificacion: 'ORDINARIO', calificacion: null };
-    this.seccionDocente = 'grupos';
+    this.seccionDocente = 'grupos';this.filtroMateriaAlumnos='';
 
     this.gruposDocente = [];
     this.totalGruposDocente = 0;

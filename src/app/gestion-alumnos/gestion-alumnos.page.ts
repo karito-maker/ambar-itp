@@ -1,3 +1,4 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -5,7 +6,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { RouterLink, Router } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
 import { timeout } from 'rxjs';
-import { IonContent, IonHeader, IonTitle, IonToolbar, IonItem, IonInput, IonSelect, IonSelectOption, IonButton } from '@ionic/angular';
+import { IonContent, IonHeader, IonTitle, IonToolbar, IonItem, IonInput, IonSelect, IonSelectOption, IonButton, IonModal } from '@ionic/angular';
 
 interface Carrera { id: number; nombre: string; }
 interface Reticula { id_reticula: number; nombre_reticula: string; anio_inicio: number; }
@@ -13,12 +14,14 @@ interface Alumno { n_control: string; nombres: string; apellido_paterno: string;
 interface Expediente { alumno: any; materias_reticula: any[]; kardex: any[]; }
 
 @Component({ selector:'app-gestion-alumnos', templateUrl:'./gestion-alumnos.page.html', styleUrls:['./gestion-alumnos.page.scss'], standalone:true,
-  imports:[CommonModule,FormsModule,RouterLink,IonContent,IonHeader,IonTitle,IonToolbar,IonItem,IonInput,IonSelect,IonSelectOption,IonButton] })
+  imports: [SiteFooterComponent, CommonModule,FormsModule,RouterLink,IonContent,IonHeader,IonTitle,IonToolbar,IonItem,IonInput,IonSelect,IonSelectOption,IonButton,IonModal] })
 export class GestionAlumnosPage implements OnInit {
   alumnos: Alumno[] = []; busquedaAlumno = ''; carreras: Carrera[] = []; reticulas: Reticula[] = [];
-  form = { n_control:'', nombre:'', snombre:'', apellido_paterno:'', apellido_materno:'', fecha_nacimiento:'', fecha_ingreso:'', semestre_actual:1, fk_carrera:0, fk_reticula:0 };
+  form = { n_control:'', contrasena:'', nombre:'', snombre:'', apellido_paterno:'', apellido_materno:'', fecha_nacimiento:'', fecha_ingreso:'', semestre_actual:1, fk_carrera:0, fk_reticula:0 };
   acceso = { n_control:'', contra:'' };
   confirmarAcceso = '';
+  confirmarClaveExpediente = '';
+  detalleAbierto = false; errorDetalle = ''; private versionDetalle = 0;
   activandoAcceso = false;
   mensajeAcceso = '';
   errorAcceso = '';
@@ -69,53 +72,85 @@ export class GestionAlumnosPage implements OnInit {
     if(!this.form.fk_carrera)return;
     this.http.post<any>(this.url(),{accion:'listarReticulas',fk_carrera:Number(this.form.fk_carrera)})
       .pipe(timeout(12000)).subscribe({
-        next:r=>{this.reticulas=Array.isArray(r?.reticulas)?r.reticulas:[];this.refrescar();},
+        next:r=>{this.reticulas=Array.isArray(r?.reticulas)?r.reticulas:[];if(this.reticulas.length===1)this.form.fk_reticula=this.reticulas[0].id_reticula;this.refrescar();},
         error:e=>{this.error=this.aviso(e);this.refrescar();}
       });
   }
+  // Restricciones visuales orientativas; PHP revalida todo al guardar.
+  private fechaHaceAnios(anios: number): string {
+    const ahora = new Date(); const anio = ahora.getFullYear() - anios;
+    const mes = ahora.getMonth() + 1;
+    const dia = Math.min(ahora.getDate(), new Date(anio, mes, 0).getDate());
+    return `${anio}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  }
+  get nacimientoMinimo(): string { return this.fechaHaceAnios(100); }
+  get nacimientoMaximo(): string { return this.fechaHaceAnios(16); }
+  get fechaHoy(): string {
+    const hoy=new Date();return `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}-${String(hoy.getDate()).padStart(2,'0')}`;
+  }
+  private fechaReal(fecha: string): boolean {
+    const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha);
+    if(!m)return false;
+    const fechaUTC=new Date(Date.UTC(Number(m[1]),Number(m[2])-1,Number(m[3])));
+    return fechaUTC.getUTCFullYear()===Number(m[1]) && fechaUTC.getUTCMonth()===Number(m[2])-1 && fechaUTC.getUTCDate()===Number(m[3]);
+  }
+  private edadCumplida(nacimiento: string, fecha: string): number {
+    const [a,m,d]=nacimiento.split('-').map(Number);
+    const [ya,ma,da]=fecha.split('-').map(Number);
+    return ya-a-(ma<m || (ma===m&&da<d) ? 1 : 0);
+  }
+  normalizarControl(valor: unknown): string { return String(valor ?? '').replace(/\D/g, '').slice(0, 8); }
+  limitarControl(event: any): void { const valor = this.normalizarControl(event.detail.value); this.form.n_control = valor; if (event.target.value !== valor) event.target.value = valor; }
   guardar():void {this.mensaje='';this.error='';if(this.guardando)return;
     const f = this.form;
-    if (!/^[A-Za-z0-9-]{3,20}$/.test(f.n_control.trim()) || !f.nombre.trim() ||
+    if (new TextEncoder().encode(f.contrasena).length < 8 || new TextEncoder().encode(f.contrasena).length > 72 || f.contrasena !== this.confirmarAcceso) { this.error = 'Ingresa una contraseña de 8 a 72 bytes y confirma que coincida.'; return; }
+    if (!/^\d{1,8}$/.test(f.n_control.trim()) || !f.nombre.trim() ||
         !f.apellido_paterno.trim() || !f.apellido_materno.trim() ||
         f.nombre.trim().length > 100 || f.snombre.trim().length > 100 || f.apellido_paterno.trim().length > 70 || f.apellido_materno.trim().length > 70) {
-      this.error = 'Completa el número de control (3–20 caracteres), nombres y apellidos.'; return;
+      this.error = 'Completa el número de control (1–8 dígitos), nombres y apellidos.'; return;
     }
     const ahora = new Date();
     const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth()+1).padStart(2,'0')}-${String(ahora.getDate()).padStart(2,'0')}`;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.fecha_nacimiento) || !/^\d{4}-\d{2}-\d{2}$/.test(f.fecha_ingreso) ||
+    if (!this.fechaReal(f.fecha_nacimiento) || !this.fechaReal(f.fecha_ingreso) ||
         f.fecha_nacimiento >= f.fecha_ingreso || f.fecha_ingreso > hoy) {
-      this.error = 'Revisa las fechas: el ingreso debe ser posterior al nacimiento y no estar en el futuro.'; return;
+      this.error = 'Revisa las fechas: ambas deben existir, el ingreso debe ser posterior al nacimiento y no puede ser futuro.'; return;
+    }
+    const edadHoy = this.edadCumplida(f.fecha_nacimiento,hoy);
+    if (edadHoy < 16 || edadHoy > 100) {
+      this.error = 'La edad del alumno debe ser de 16 a 100 años cumplidos.'; return;
+    }
+    if (this.edadCumplida(f.fecha_nacimiento,f.fecha_ingreso) < 16) {
+      this.error = 'El alumno debe haber cumplido al menos 16 años en su fecha de ingreso.'; return;
     }
     if (!Number.isInteger(Number(f.semestre_actual)) || Number(f.semestre_actual) < 1 || Number(f.semestre_actual) > 12 ||
         !this.carreras.some(c=>Number(c.id)===Number(f.fk_carrera)) ||
         !this.reticulas.some(r=>Number(r.id_reticula)===Number(f.fk_reticula))) {
       this.error = 'Selecciona un semestre del 1 al 12, carrera y retícula válida.'; return;
     }
-    this.guardando=true;this.http.post<any>(this.url(),{accion:'registrarAlumno',...this.form,fk_carrera:Number(this.form.fk_carrera),fk_reticula:Number(this.form.fk_reticula),semestre_actual:Number(this.form.semestre_actual)},{headers:this.headers()}).pipe(timeout(15000)).subscribe({next:r=>{this.guardando=false;if(r.status==='success'){this.mensaje=r.mensaje||'Alumno guardado.';this.form={n_control:'',nombre:'',snombre:'',apellido_paterno:'',apellido_materno:'',fecha_nacimiento:'',fecha_ingreso:'',semestre_actual:1,fk_carrera:0,fk_reticula:0};this.reticulas=[];this.cargar();}else this.error=r.mensaje||'No se pudo registrar.';this.refrescar();},error:e=>{this.guardando=false;this.error=this.aviso(e);this.refrescar();}}); }
-  consultar(control:string):void {this.controlSeleccionado=control;this.expediente=null;this.cargandoDetalle=true;this.http.post<any>(this.url(),{accion:'consultarExpediente',n_control:control},{headers:this.headers()}).pipe(timeout(12000)).subscribe({next:r=>{this.cargandoDetalle=false;if(r.status==='success')this.expediente=r;else this.error=r.mensaje||'No se pudo abrir el expediente';this.refrescar();},error:e=>{this.cargandoDetalle=false;this.error=this.aviso(e);this.refrescar();}}); }
+    this.guardando=true;this.http.post<any>(this.url(),{accion:'registrarAlumno',...this.form,fk_carrera:Number(this.form.fk_carrera),fk_reticula:Number(this.form.fk_reticula),semestre_actual:Number(this.form.semestre_actual)},{headers:this.headers()}).pipe(timeout(15000)).subscribe({next:r=>{this.guardando=false;if(r.status==='success'){this.mensaje=r.mensaje||'Alumno guardado.';this.form={n_control:'',contrasena:'',nombre:'',snombre:'',apellido_paterno:'',apellido_materno:'',fecha_nacimiento:'',fecha_ingreso:'',semestre_actual:1,fk_carrera:0,fk_reticula:0};this.confirmarAcceso='';this.reticulas=[];this.cargar();}else this.error=r.mensaje||'No se pudo registrar.';this.refrescar();},error:e=>{this.guardando=false;this.error=this.aviso(e);this.refrescar();}}); }
+  consultar(control:string):void {
+    const version=++this.versionDetalle; this.controlSeleccionado=String(control); this.expediente=null; this.detalleAbierto=true; this.cargandoDetalle=true; this.errorDetalle=''; this.errorAcceso=''; this.mensajeAcceso=''; this.acceso={n_control:String(control),contra:''}; this.confirmarClaveExpediente='';
+    this.http.post<any>(this.url(),{accion:'consultarExpediente',n_control:control},{headers:this.headers()}).pipe(timeout(12000)).subscribe({next:r=>{if(version!==this.versionDetalle)return;this.cargandoDetalle=false;if(r.status==='success')this.expediente=r;else this.errorDetalle=r.mensaje||'No se pudo abrir el expediente';this.refrescar();},error:e=>{if(version!==this.versionDetalle)return;this.cargandoDetalle=false;this.errorDetalle=this.aviso(e);this.refrescar();}});
+  }
   habilitarAcceso():void { this.enviarCuentaAlumno('habilitarAccesoAlumno'); }
   restablecerAcceso():void { this.enviarCuentaAlumno('restablecerAccesoAlumno'); }
   private enviarCuentaAlumno(accion: 'habilitarAccesoAlumno' | 'restablecerAccesoAlumno'): void {
     this.mensajeAcceso = ''; this.errorAcceso = '';
     if (this.activandoAcceso) return;
-    const a = this.alumnos.find(x => x.n_control === this.acceso.n_control);
+    const a = this.alumnos.find(x => String(x.n_control) === this.acceso.n_control);
     if (!a || a.estatus !== 'activo' ||
         !this.acceso.contra || this.acceso.contra.length < 8 ||
-        this.acceso.contra.length > 128) {
-      this.errorAcceso = 'Selecciona un alumno activo y una contraseña entre 8 y 128 caracteres.';
+        new TextEncoder().encode(this.acceso.contra).length > 72) {
+      this.errorAcceso = 'Selecciona un alumno activo y una contraseña entre 8 y 72 bytes.';
       return;
     }
-    if (this.acceso.contra !== this.confirmarAcceso) {
+    if (this.acceso.contra !== this.confirmarClaveExpediente) {
       this.errorAcceso = 'Las contraseñas no coinciden.';
       return;
     }
     const habilitado = Number(a.acceso_habilitado) === 1;
     if (accion === 'habilitarAccesoAlumno' && habilitado) {
       this.errorAcceso = 'Esta cuenta ya existe. Usa Restablecer contraseña.';
-      return;
-    }
-    if (accion === 'restablecerAccesoAlumno' && !habilitado) {
-      this.errorAcceso = 'Esta cuenta aún no existe. Usa Habilitar acceso.';
       return;
     }
     if (accion === 'restablecerAccesoAlumno' && !window.confirm(
@@ -128,7 +163,7 @@ export class GestionAlumnosPage implements OnInit {
         this.activandoAcceso = false;
         if (r.status === 'success') {
           this.mensajeAcceso = r.mensaje || 'Cuenta actualizada.';
-          this.acceso={n_control:'',contra:''}; this.confirmarAcceso='';
+          this.acceso={n_control:this.controlSeleccionado,contra:''}; this.confirmarClaveExpediente='';
           this.cargar();
         } else this.errorAcceso = r.mensaje || 'No se pudo actualizar la cuenta.';
         this.refrescar();
@@ -136,5 +171,5 @@ export class GestionAlumnosPage implements OnInit {
       error:e=>{this.activandoAcceso = false; this.errorAcceso=this.aviso(e); this.refrescar();}
     });
   }
-  cerrarDetalle():void{this.expediente=null;this.controlSeleccionado='';}
+  cerrarDetalle():void{this.versionDetalle++;this.detalleAbierto=false;this.expediente=null;this.controlSeleccionado='';this.acceso={n_control:'',contra:''};this.confirmarClaveExpediente='';}
 }

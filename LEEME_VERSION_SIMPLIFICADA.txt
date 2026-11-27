@@ -1,0 +1,8 @@
+TECPLUS - versión de navegación simplificada
+Instalar: npm ci; npm run dev (puerto 8100). Para generar la versión nativa: npm run build y npx cap sync.
+Usar exclusivamente la API que acompaña esta versión. No reimportar la BD ni eliminar tecplus_privado.
+Alumnos: Ver abre un modal; Editar datos abre el registro escolar; restablecer contraseña requiere confirmar identidad.
+Docentes: registro exclusivo desde Docentes. Portal con pestañas por materia/grupo, horario, alumnos y captura final.
+Alumno: acceso por control y contraseña entregados por Control Escolar; sin alta pública. Materias autorizadas, Kárdex y horario.
+La versión de origen solo captura calificaciones finales. No se habilitaron unidades ni se cambiaron claves primarias.
+No se ejecutó una compilación Angular completa ni pruebas en MySQL de la instalación del usuario.

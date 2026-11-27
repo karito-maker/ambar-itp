@@ -1,0 +1,42 @@
+:host {
+  display: block;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+/* Pie de página discreto: no compite con la navegación ni oculta controles. */
+.site-footer {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 17px clamp(17px, 3.2vw, 52px) calc(17px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #e2dcd5;
+  background: #f6f4ef;
+  color: #847b75;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 1.5fr) 1fr;
+  align-items: center;
+  gap: 10px 20px;
+  font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.65;
+  letter-spacing: .005em;
+}
+.site-footer span { min-width: 0; overflow-wrap: anywhere; }
+.site-footer span:nth-child(2) { text-align: center; }
+.site-footer span:last-child { text-align: right; }
+
+@media (max-width: 730px) {
+  .site-footer {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 17px 17px calc(18px + env(safe-area-inset-bottom, 0px));
+    font-size: 10px;
+    line-height: 1.55;
+    text-align: center;
+  }
+  .site-footer span:nth-child(2),
+  .site-footer span:last-child { text-align: center; }
+}

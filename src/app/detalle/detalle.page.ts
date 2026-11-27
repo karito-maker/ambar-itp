@@ -1,3 +1,4 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -17,7 +18,7 @@ import {
   templateUrl: './detalle.page.html',
   styleUrls: ['./detalle.page.scss'],
   standalone: true,
-  imports: [
+  imports: [SiteFooterComponent, 
     CommonModule,
     FormsModule,
     RouterLink,

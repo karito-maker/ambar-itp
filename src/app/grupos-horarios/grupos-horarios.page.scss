@@ -48,3 +48,17 @@
 .org-top-links button.active{background:var(--org-wine);border-color:var(--org-wine);color:#fff}
 .org-conflict{border-left:3px solid #b0414d;background:#fff0f1;color:#883342;padding:12px 15px;margin:12px 0;font-size:.86rem;line-height:1.6}
 @media(max-width:560px){.org-top-links button{flex:1 1 46%;font-size:.77rem;text-align:center}.org-top-links{width:100%}}
+
+#inscripciones{scroll-margin-top:105px}
+
+/* Inscripción rápida: mismos colores, sin superposiciones en móvil. */
+.org-inscripcion-rapida{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
+.org-buscador-alumno{position:relative;min-width:0}.org-label{display:block;font-size:.86rem;font-weight:650;margin-bottom:8px;color:#60354b}
+.org-input-busqueda{width:100%;height:50px;background:#fff;border:1px solid #dcd4cf;border-radius:5px;padding:10px 12px;color:#302c2d;font:inherit;font-size:.96rem}
+.org-input-busqueda:focus{outline:2px solid #b997a8;outline-offset:1px}.org-sugerencias{position:relative;border:1px solid #dbced5;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 3px 12px #3332;z-index:2}
+.org-sugerencias button{display:block;width:100%;padding:10px 12px;text-align:left;font:inherit;border:0;border-bottom:1px solid #eee8ea;background:#fff;color:#40313b;cursor:pointer}.org-sugerencias button:hover,.org-sugerencias button:focus-visible{background:#f8f1f4}.org-sugerencias small,.org-materia-lote small{display:block;color:#6d6670;margin-top:4px;font-size:.77rem}
+.org-lote-materias{margin:14px 0;border:1px solid #e1d9d2;border-radius:8px;padding:13px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}.org-lote-materias>p{grid-column:1/-1}
+.org-materia-lote{display:flex;gap:9px;align-items:flex-start;padding:8px;border:1px solid #ebe3e5;border-radius:6px;line-height:1.35;font-size:.86rem;cursor:pointer;min-width:0}.org-materia-lote input{accent-color:#60354b;margin-top:4px}.org-confirmacion{color:#386448;background:#f1f8f2;border-left:3px solid #7ca18a;padding:10px 13px;font-size:.85rem;line-height:1.5;margin:12px 0}.org-inscripcion-rapida ion-item{margin:0}
+@media(max-width:680px){.org-inscripcion-rapida,.org-lote-materias{grid-template-columns:1fr}}
+
+.org-save-done{display:inline-flex;align-items:center;justify-content:center;background:#f1f8f2;color:#245a3a;padding:10px 17px;border-radius:7px;border:1px solid #bfd9c5;font-size:.87rem;font-weight:700;min-height:42px;}

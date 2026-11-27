@@ -1,3 +1,4 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,12 +14,28 @@ interface Docente { id_docente: number; nombres: string; apellido_paterno: strin
 @Component({
   selector: 'app-docentes', templateUrl: './docentes.page.html',
   styleUrls: ['./docentes.page.scss'], standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IonHeader, IonToolbar, IonTitle,
+  imports: [SiteFooterComponent, CommonModule, FormsModule, RouterLink, IonHeader, IonToolbar, IonTitle,
     IonContent, IonButton, IonItem, IonInput, IonSelect, IonSelectOption]
 })
 export class DocentesPage implements OnInit {
   areas: Area[] = [];
   docentes: Docente[] = [];
+  busqueda = '';
+
+  private normalizar(valor: unknown): string {
+    return String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  get docentesFiltrados(): Docente[] {
+    const terminos = this.normalizar(this.busqueda).split(/\s+/).filter(Boolean);
+    if (!terminos.length) return this.docentes;
+    return this.docentes.filter(d => {
+      const texto = this.normalizar([d.nombres, d.apellido_paterno, d.apellido_materno,
+        d.correo_acceso, d.correo_contacto, d.nombre_area].join(' '));
+      return terminos.every(t => texto.includes(t));
+    });
+  }
+
   guardando = false;
   cargando = false;
   mensaje = '';
@@ -26,7 +43,7 @@ export class DocentesPage implements OnInit {
   errorCarga = '';
   private consulta = 0;
 
-  form = { nombre: '', segundo_nombre: '', apellido_paterno: '', apellido_materno: '', correo: '', contrasena: '', correo_contacto: '', telefono: '', tipo_docente: 'BASE', fk_area: 0 };
+  form = { nombre: '', segundo_nombre: '', apellido_paterno: '', apellido_materno: '', correo: '', contrasena: '', correo_contacto: '', telefono: '', tipo_docente: 'BASE', fk_area: 0, fecha_inicio: '', fecha_fin: '', horas_contratadas: 40, domicilio: false, calle: '', numero_exterior: '', numero_interior: '', colonia: '', codigo_postal: '', ciudad: '', municipio: '', estado: '', pais: 'México' };
 
   constructor(private http: HttpClient, private cdr: ChangeDetectorRef, private destroyRef: DestroyRef) {}
   ngOnInit(): void { this.cargar(); }
@@ -97,6 +114,8 @@ export class DocentesPage implements OnInit {
       });
   }
 
+  sugerirHoras(): void { this.form.horas_contratadas = this.form.tipo_docente === 'BASE' ? 40 : this.form.tipo_docente === 'INTERINATO' ? 32 : 16; }
+
   guardar(): void {
     if (this.guardando) return;
     this.error = ''; this.mensaje = '';
@@ -114,6 +133,8 @@ export class DocentesPage implements OnInit {
         !/^[0-9+()\s-]{0,20}$/.test(f.telefono.trim())) {
       this.error = 'El correo o teléfono de contacto no tiene un formato válido.'; return;
     }
+    if (!f.fecha_inicio || (f.fecha_fin && f.fecha_fin < f.fecha_inicio) || !Number.isInteger(Number(f.horas_contratadas)) || Number(f.horas_contratadas) < 1 || Number(f.horas_contratadas) > 80) { this.error = 'Completa las fechas y horas del contrato (1 a 80).'; return; }
+    if (f.domicilio && ![f.telefono,f.correo_contacto,f.calle,f.numero_exterior,f.colonia,f.codigo_postal,f.ciudad,f.municipio,f.estado,f.pais].every(v => v.trim())) { this.error = 'Completa los datos de contacto y domicilio, o desmarca el domicilio.'; return; }
     this.guardando = true;
     this.refrescar();
     this.http.post<any>(this.url(), { accion: 'registrarDocente', ...f, fk_area: Number(f.fk_area) }, { headers: this.headers() })
@@ -121,8 +142,9 @@ export class DocentesPage implements OnInit {
         next: r => {
           this.guardando = false;
           if (r?.status === 'success') {
-            this.mensaje = r.mensaje || 'Docente registrado.';
-            this.form = { nombre: '', segundo_nombre: '', apellido_paterno: '', apellido_materno: '', correo: '', contrasena: '', correo_contacto: '', telefono: '', tipo_docente: 'BASE', fk_area: 0 };
+            this.mensaje = (r.mensaje || 'Docente registrado.') + (r.id_docente ? ' Número de docente: ' + r.id_docente + '.' : '');
+            if (r.docente) this.docentes = [r.docente, ...this.docentes.filter(x => Number(x.id_docente) !== Number(r.docente.id_docente))];
+            this.form = { nombre: '', segundo_nombre: '', apellido_paterno: '', apellido_materno: '', correo: '', contrasena: '', correo_contacto: '', telefono: '', tipo_docente: 'BASE', fk_area: 0, fecha_inicio: '', fecha_fin: '', horas_contratadas: 40, domicilio: false, calle: '', numero_exterior: '', numero_interior: '', colonia: '', codigo_postal: '', ciudad: '', municipio: '', estado: '', pais: 'México' };
             this.cargar();
           } else this.error = r?.mensaje || 'No se pudo registrar.';
           this.refrescar();

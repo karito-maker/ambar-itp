@@ -1,3 +1,4 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +15,7 @@ import {
   standalone: true,
   templateUrl: './registro.page.html',
   styleUrls: ['./registro.page.scss'],
-  imports: [CommonModule, FormsModule, RouterLink, IonContent, IonHeader,
+  imports: [SiteFooterComponent, CommonModule, FormsModule, RouterLink, IonContent, IonHeader,
     IonTitle, IonToolbar, IonButton, IonItem, IonInput]
 })
 export class RegistroPage implements OnInit {

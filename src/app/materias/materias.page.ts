@@ -1,3 +1,4 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -14,7 +15,7 @@ interface Materia { id_materia: number; nombre_materia: string; nombre_reticula:
 @Component({
   selector: 'app-materias', templateUrl: './materias.page.html',
   styleUrls: ['./materias.page.scss'], standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, IonHeader, IonToolbar, IonTitle,
+  imports: [SiteFooterComponent, CommonModule, FormsModule, RouterLink, IonHeader, IonToolbar, IonTitle,
     IonContent, IonButton, IonItem, IonInput, IonSelect, IonSelectOption]
 })
 export class MateriasPage implements OnInit {
@@ -27,6 +28,20 @@ export class MateriasPage implements OnInit {
   error = '';
   errorCarga = '';
   private consulta = 0;
+  private consultaReticulas = 0;
+  busqueda = '';
+
+  private normalizar(valor: unknown): string {
+    return String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+  get materiasFiltradas(): Materia[] {
+    const terminos = this.normalizar(this.busqueda).split(/\s+/).filter(Boolean);
+    if (!terminos.length) return this.materias;
+    return this.materias.filter(m => {
+      const texto = this.normalizar([m.nombre_materia, m.carrera, m.nombre_reticula].join(' '));
+      return terminos.every(t => texto.includes(t));
+    });
+  }
 
   form = { nombre_materia: '', creditos: 5, semestre: 1, horas_teoria: 4, horas_practica: 2, fk_carrera: 0, fk_reticula: 0, es_cadena: false, fk_prerrequisito: 0 };
   // Si falta la materia antecedente, guardamos el formulario actual en memoria y
@@ -118,14 +133,24 @@ export class MateriasPage implements OnInit {
   get nombrePrerrequisito():string {return this.form.es_cadena?'Sí, requiere aprobar una materia previa':'No tiene materia previa obligatoria';}
 
   cargarReticulas(): void {
+    const actual = ++this.consultaReticulas;
+    const carrera = Number(this.form.fk_carrera);
     this.form.fk_reticula = 0;
     this.form.fk_prerrequisito = 0;
     this.reticulas = [];
     if (!this.form.fk_carrera) return;
     this.http.post<any>(this.url(), { accion: 'listarReticulas', fk_carrera: Number(this.form.fk_carrera) })
       .pipe(timeout(12000)).subscribe({
-        next: r => { this.reticulas = Array.isArray(r?.reticulas) ? r.reticulas : []; this.refrescar(); },
-        error: e => { this.error = this.fallo(e); this.refrescar(); }
+        next: r => {
+          if (actual !== this.consultaReticulas || carrera !== Number(this.form.fk_carrera)) return;
+          this.reticulas = Array.isArray(r?.reticulas) ? r.reticulas : [];
+          if (this.reticulas.length === 1) this.form.fk_reticula = this.reticulas[0].id_reticula;
+          this.refrescar();
+        },
+        error: e => {
+          if (actual !== this.consultaReticulas || carrera !== Number(this.form.fk_carrera)) return;
+          this.error = this.fallo(e); this.refrescar();
+        }
       });
   }
 

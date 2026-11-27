@@ -1,3 +1,5 @@
+import { ActivatedRoute } from '@angular/router';
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, ElementRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,7 +10,7 @@ import { timeout } from 'rxjs';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonItem, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
 interface Columna { nombre:string;tipo:string; obligatorio:boolean;editable:boolean;opciones:string[]; }
 interface Referencia { valor:number|string; etiqueta:string; }
-@Component({selector:'app-administracion',standalone:true,templateUrl:'./administracion.page.html', styleUrls:['./administracion.page.scss'],imports:[CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]})
+@Component({selector:'app-administracion',standalone:true,templateUrl:'./administracion.page.html', styleUrls:['./administracion.page.scss'],imports: [SiteFooterComponent, CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]})
 export class AdministracionPage implements OnInit {
   tablas=[
     {valor:'alumnos',nombre:'Alumnos'},
@@ -28,49 +30,72 @@ export class AdministracionPage implements OnInit {
     {valor:'salones',nombre:'Salones'},
     {valor:'usuarios',nombre:'Cuentas y perfiles de acceso'}
   ];
-  // Administración emite invitaciones; la persona captura sus datos y activa su propia cuenta.
-  invitacion = {rol:'ALUMNO', n_control:'', correo:'', fk_reticula:0, semestre_actual:1, fk_area:0, tipo_docente:'BASE'};
-  invitaciones: {identificador:string; correo:string; rol:string; carrera:string; area:string; semestre:number|null; estado:string; expira:string}[]=[];
-  opcionesCarreraInv: {id_carrera:number; nombre_carrera:string}[]=[];
-  opcionesReticulaInv: {id_reticula:number; nombre_reticula:string; fk_carrera:number}[]=[];
-  opcionesAreaInv: {id_area:number; nombre_area:string}[]=[];
-  codigoEmitido=''; invitadoEmitido=''; mensajeInvitacion=''; errorInvitacion=''; procesandoInvitacion=false;
-  cargarInvitaciones():void {
-    this.http.post<any>(this.url(),{accion:'tp_listarInvitaciones'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(r?.status==='success'){
-        this.invitaciones=Array.isArray(r.invitaciones)?r.invitaciones:[];
-        this.opcionesCarreraInv=r.carreras||[];this.opcionesReticulaInv=r.reticulas||[];this.opcionesAreaInv=r.areas||[];
-      }else this.errorInvitacion=r?.mensaje||'No se pudieron consultar las invitaciones.';this.refresh();},
-      error:e=>{this.errorInvitacion=this.fallo(e);this.refresh();}
+  // Alta inmediata: guarda expediente y cuenta en MySQL. No es una invitación.
+  altaDocente = {nombre:'',segundo_nombre:'',apellido_paterno:'',apellido_materno:'',
+    correo:'',contrasena:'',correo_contacto:'',telefono:'',tipo_docente:'BASE',fk_area:0};
+  docentesDisponibles: {id_docente:number;nombres:string;apellido_paterno:string;apellido_materno:string;nombre_area:string;correo_acceso:string}[]=[];
+  altaDocenteGuardando=false; altaDocenteMensaje=''; altaDocenteError='';
+  docentesListadoError='';
+  cargarDocentesDisponibles(): void {
+    this.http.post<any>(this.url(),{accion:'listarDocentes'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
+      next:r=>{
+        if(r?.status==='success'){
+          this.docentesDisponibles=Array.isArray(r.docentes)?r.docentes:[];
+          this.docentesListadoError='';
+        } else this.docentesListadoError=r?.mensaje||'No se pudo consultar el catálogo de docentes.';
+        this.refresh();
+      },
+      error:e=>{this.docentesListadoError=this.fallo(e);this.refresh();}
     });
   }
-  prepararInvitacion():void {
-    if(this.procesandoInvitacion||!this.invitacion.correo.trim()||
-      (this.invitacion.rol==='ALUMNO'&&(!this.invitacion.n_control.trim()||!this.invitacion.fk_reticula))||
-      (this.invitacion.rol==='DOCENTE'&&!this.invitacion.fk_area))return;
-    this.procesandoInvitacion=true;this.codigoEmitido='';this.errorInvitacion='';this.mensajeInvitacion='';
-    this.http.post<any>(this.url(),{accion:'tp_prepararInvitacion',...this.invitacion},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{this.procesandoInvitacion=false;if(r?.status==='success'){
-        this.codigoEmitido=r.codigo||'';this.invitadoEmitido=r.identificador||'';
-        this.mensajeInvitacion=(r.mensaje||'Invitación creada.')+' El código se muestra una sola vez.';
-        this.cargarInvitaciones();
-      }else this.errorInvitacion=r?.mensaje||'No se pudo preparar la invitación.';this.refresh();},
-      error:e=>{this.procesandoInvitacion=false;this.errorInvitacion=this.fallo(e);this.refresh();}
+  registrarDocenteDirecto():void {
+    if(this.altaDocenteGuardando)return;
+    const d=this.altaDocente;
+    this.altaDocenteError='';this.altaDocenteMensaje='';
+    if(!d.nombre.trim()||!d.apellido_paterno.trim()||!d.apellido_materno.trim() ||
+       d.nombre.trim().length>100||d.segundo_nombre.trim().length>100||
+       d.apellido_paterno.trim().length>70||d.apellido_materno.trim().length>70){
+      this.altaDocenteError='Completa nombre y apellidos válidos.';this.refresh();return;
+    }
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correo.trim())||
+       d.contrasena.length<8||d.contrasena.length>72||!d.contrasena.trim()||
+       !this.opcionesAreaAlta.some(a=>Number(a.id_area)===Number(d.fk_area))||
+       !['BASE','INTERINATO','HONORARIOS'].includes(d.tipo_docente)){
+      this.altaDocenteError='Indica correo, contraseña de 8 a 72 caracteres, tipo y área válidos.';this.refresh();return;
+    }
+    if((d.correo_contacto.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.correo_contacto.trim()))||
+       !/^[0-9+()\s-]{0,20}$/.test(d.telefono.trim())){
+      this.altaDocenteError='Revisa el correo o teléfono de contacto.';this.refresh();return;
+    }
+    this.altaDocenteGuardando=true;this.refresh();
+    this.http.post<any>(this.url(),{accion:'registrarDocente',...d,fk_area:Number(d.fk_area)},
+      {headers:this.headers()}).pipe(timeout(20000)).subscribe({
+      next:r=>{
+        this.altaDocenteGuardando=false;
+        if(r?.status==='success'){
+          this.altaDocenteMensaje=(r.mensaje||'Docente guardado en MySQL.')+
+            (r.id_docente?' Número de docente: '+r.id_docente+'.':'');
+          this.altaDocente={nombre:'',segundo_nombre:'',apellido_paterno:'',apellido_materno:'',
+            correo:'',contrasena:'',correo_contacto:'',telefono:'',tipo_docente:'BASE',fk_area:0};
+          if(r.docente){
+            this.docentesDisponibles=[r.docente,...this.docentesDisponibles.filter(x=>Number(x.id_docente)!==Number(r.docente.id_docente))];
+          }
+          this.cargarDocentesDisponibles();
+          this.cargarPoblacion();
+          if(this.tabla==='docentes')this.cargar();
+        }else this.altaDocenteError=r?.mensaje||'El servidor no confirmó el alta.';
+        this.refresh();
+      },
+      error:e=>{this.altaDocenteGuardando=false;this.altaDocenteError=this.fallo(e);this.refresh();}
     });
   }
-  cancelarInvitacion(id:string):void {
-    if(!window.confirm('¿Cancelar esta invitación? El código ya no servirá.'))return;
-    this.http.post<any>(this.url(),{accion:'tp_revocarInvitacion',identificador:id},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(r?.status==='success'){this.mensajeInvitacion=r.mensaje;this.cargarInvitaciones();}else this.errorInvitacion=r?.mensaje||'No se pudo cancelar.';this.refresh();},
-      error:e=>{this.errorInvitacion=this.fallo(e);this.refresh();}
+  opcionesAreaAlta: {id_area:number; nombre_area:string}[]=[];
+  cargarAreasAlta():void {
+    this.http.post<any>(this.url(),{accion:'listarAreas'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
+      next:r=>{if(r?.status==='success')this.opcionesAreaAlta=Array.isArray(r.areas)?r.areas:[];
+        else this.altaDocenteError=r?.mensaje||'No se pudieron consultar las áreas académicas.';this.refresh();},
+      error:e=>{this.altaDocenteError=this.fallo(e);this.refresh();}
     });
-  }
-  async copiarInvitacion():Promise<void>{
-    if(!this.codigoEmitido)return;
-    const texto=`TecPlus\nIdentificador: ${this.invitadoEmitido}\nCódigo temporal: ${this.codigoEmitido}\nActiva tu cuenta desde la página de inicio. El código vence en 72 horas.`;
-    try{await navigator.clipboard.writeText(texto);this.mensajeInvitacion='Datos copiados. Entrégalos solo a la persona autorizada.';}
-    catch{this.errorInvitacion='La copia automática no está disponible. Copia el código mostrado de forma manual.';}
-    this.refresh();
   }
   readonly altasDirectas=['datos_contacto','datos_profesor','reticula_materia'];
   readonly rutasDeRegistro: Record<string,string> = {
@@ -83,6 +108,7 @@ export class AdministracionPage implements OnInit {
   registrosPorPagina=50;
   get paginaMax():number{return Math.max(1,Math.ceil(this.totalRegistros/this.registrosPorPagina));}
   get enlaceAlta():string{return this.rutasDeRegistro[this.tabla]||'';}
+  private editarControlPendiente='';
   tabla='alumnos';clave='';columnas:Columna[]=[]; registros:Record<string,any>[]=[];
   referencias:Record<string,Referencia[]>={};
   actual:Record<string,any>|null=null; identificador:any=null; nuevo=false;
@@ -177,9 +203,9 @@ export class AdministracionPage implements OnInit {
     if(!window.confirm(aprobar?'¿Autorizar la carga tras comprobar los requisitos?':'¿Rechazar la solicitud de carga?'))return;
     this.extra('tp_resolverCargaAdmin',{id_solicitud:id,aprobar},()=>this.cargarExtras());
   }
-  constructor(private http:HttpClient,private cdr:ChangeDetectorRef){}
-  ngOnInit():void{this.cargar();this.cargarCuentas();this.cargarExtras();this.cargarPoblacion();this.cargarInvitaciones();}
-  ionViewWillEnter():void{this.cargar();}
+  constructor(private http:HttpClient,private cdr:ChangeDetectorRef,private route:ActivatedRoute){}
+  ngOnInit():void{this.cargarCuentas();this.cargarExtras();this.cargarPoblacion();}
+  ionViewWillEnter():void{const q=this.route.snapshot.queryParamMap;const t=q.get("tabla");if(t && this.tablas.some(x=>x.valor===t)){this.tabla=t;this.filtro=q.get("buscar")||"";this.editarControlPendiente=t==='alumnos'?this.filtro:'';this.pagina=0;}this.cargar();}
   private url():string{const s=sessionStorage.getItem('ambar_servidor')||(Capacitor.getPlatform()==='android'?'10.0.2.2':'localhost');return `http://${s.trim()}/api_ionic/registro.php`;}
   private headers():HttpHeaders{let t='';try{t=JSON.parse(sessionStorage.getItem('ambar_sesion')||'{}').token||'';}catch{}return new HttpHeaders({Authorization:`Bearer ${t}`});}
   private refresh():void{this.cdr.detectChanges();}
@@ -312,7 +338,7 @@ export class AdministracionPage implements OnInit {
     this.cargando=true;this.error='';this.mensaje='';this.actual=null;this.refresh();
     this.http.post<any>(this.url(),{accion:'catalogoEditableAdmin',tabla:this.tabla,buscar:this.filtro,pagina:this.pagina},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
       next:r=>{this.cargando=false;
-        if(r?.status==='success'){this.registros=Array.isArray(r.registros)?r.registros:[];this.columnas=Array.isArray(r.columnas)?r.columnas:[];this.clave=r.clave_primaria||'';this.referencias=r.referencias||{};this.totalRegistros=Number(r.total||0);this.registrosPorPagina=Number(r.tam_pagina||50);}
+        if(r?.status==='success'){this.registros=Array.isArray(r.registros)?r.registros:[];this.columnas=Array.isArray(r.columnas)?r.columnas:[];this.clave=r.clave_primaria||'';this.referencias=r.referencias||{};this.totalRegistros=Number(r.total||0);this.registrosPorPagina=Number(r.tam_pagina||50);if(this.editarControlPendiente){const exacto=this.registros.find(x=>String(x[this.clave])===this.editarControlPendiente);this.editarControlPendiente='';if(exacto)this.editar(exacto);}}
         else this.error=r?.mensaje||'No se pudo consultar.';
         this.refresh();},
       error:e=>{this.cargando=false;this.error=this.fallo(e);this.refresh();}
@@ -326,7 +352,7 @@ export class AdministracionPage implements OnInit {
         if(Number.isInteger(n) && n>0)this.actual[columna.nombre]=n;
       }
     }
-    this.error='';this.mensaje='';this.refresh();
+    this.error='';this.mensaje='';this.mostrarFormulario();
   }
   crearContrato():void{this.tabla='contratos';this.nuevo=true;this.identificador=null;this.actual={tipo_contrato:'',rol:'',funcion:'',horas_contratadas:0,fecha_inicio:'',fecha_fin:'',estatus:'activo'};this.error='';this.mensaje='';this.refresh();}
   crearReticula():void {
@@ -385,7 +411,6 @@ export class AdministracionPage implements OnInit {
         this.error='Escribe el nombre del área y selecciona el edificio al que pertenece.';this.refresh();return;
       }
     }
-    this.guardando=true;
     const valores:Record<string,any>={};for(const c of this.editables){if(this.actual[c.nombre]!==undefined)valores[c.nombre]=this.actual[c.nombre];}
     let motivo_edicion='';
     if(!this.nuevo && this.tabla==='kardex'){
@@ -394,6 +419,7 @@ export class AdministracionPage implements OnInit {
       motivo_edicion=reason.trim();
       if(motivo_edicion.length<10){this.error='Escribe un motivo de al menos 10 caracteres para modificar una nota.';this.refresh();return;}
     }
+    this.guardando=true;
     const accion=this.nuevo?(this.tabla==='areas'?'crearAreaAdmin':this.tabla==='reticulas'?'crearReticulaAdmin':this.tabla==='contratos'?'crearContratoAdmin':'crearRegistroAdmin'):'guardarEdicionAdmin';
     this.http.post<any>(this.url(),{accion,tabla:this.tabla,id:this.identificador,valores,motivo_edicion},{headers:this.headers()}).pipe(timeout(15000)).subscribe({
       next:r=>{this.guardando=false;if(r?.status==='success'){this.mensaje=r.mensaje||'Guardado.';this.cargar();this.mensaje=r.mensaje||'Guardado.';}else this.error=r?.mensaje||'No se pudo guardar.';this.refresh();},

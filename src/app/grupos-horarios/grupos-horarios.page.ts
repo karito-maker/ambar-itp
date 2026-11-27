@@ -1,19 +1,38 @@
+import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { Capacitor } from '@capacitor/core';
-import { timeout } from 'rxjs';
+import { timeout, finalize } from 'rxjs';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonItem, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
 
 type Dia = {dia_semana:string; horas:number; hora_inicio:string};
 @Component({
   selector:'app-grupos-horarios', standalone:true,
   templateUrl:'./grupos-horarios.page.html',styleUrls:['./grupos-horarios.page.scss'],
-  imports:[CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]
+  imports: [SiteFooterComponent, CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]
 })
 export class GruposHorariosPage implements OnInit {
+  limitarControlInscripcion(event:any):void { const valor=String(event.detail.value ?? "").replace(/\D/g, "").slice(0,8); this.inscripcion.n_control=valor; if(event.target.value!==valor)event.target.value=valor; }
+  alumnosInscripcion:any[]=[]; inscripcionesAutorizadas:any[]=[]; inscripcion={n_control:'',id_grupo:'',id_materia:0};
+  // Alta rápida: seleccionar estudiante y materias del mismo grupo, una sola confirmación.
+  busquedaAlumno=''; mostrarSugerencias=false; grupoLote=''; materiasLote:number[]=[];
+  resultadosBusquedaAlumno:any[]=[];
+  // Catálogo completo (incluye materias compartidas por distintas retículas).
+  materiasReticulas:any[]=[];
+  buscandoAlumnos=false; busquedaAlumnoCompletada=false; errorBusquedaAlumno='';
+  private temporizadorBusquedaAlumno: ReturnType<typeof setTimeout> | null=null;
+  private versionBusquedaAlumno=0;
+  // Sugerencia de grupo calculada en PHP según carrera, retícula y semestre.
+  gruposRecomendados:any[]=[]; buscandoGrupoRecomendado=false;
+  textoGrupoRecomendado=''; errorGrupoRecomendado='';
+  private versionGrupoRecomendado=0;
+  private sugerenciaValidadaServidor=false;
+  private grupoCambiadoPorAdministrador=false;
+  ultimaAccion=''; consultandoInscripciones=false;
+
   grupos:any[]=[]; horarios:any[]=[]; materias:any[]=[]; docentes:any[]=[]; salones:any[]=[]; edificios:any[]=[];
   esquemaListo=true; columnasFaltantes:string[]=[]; nuevoEdificio={nombre_edificio:'',ubicacion:''}; nuevoSalon={tipo_salon:'',piso:0,fk_edificio:0};
   nuevo={id_grupo:'',capacidad:30};
@@ -21,17 +40,24 @@ export class GruposHorariosPage implements OnInit {
   oferta={id_grupo:'',fk_materia:0,fk_docente:0,fk_salon:0,reemplazar:false};
   semana:Dia[]=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(d=>({dia_semana:d,horas:0,hora_inicio:'08:00'}));
   dias=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
-  mensaje='';error='';cargando=false;guardando=false;mostrarTodo=false;
-  seccionActiva:'infraestructura'|'grupos'|'programacion'|'horario'='infraestructura';
-  irASeccion(seccion:'infraestructura'|'grupos'|'programacion'|'horario'):void{
+  mensaje='';error='';cargando=false;guardando=false;mostrarTodo=false;accionEnCurso='';ultimaOperacionIntentada='';
+  seccionActiva:'infraestructura'|'grupos'|'programacion'|'horario'|'inscripciones'='infraestructura';
+  irASeccion(seccion:'infraestructura'|'grupos'|'programacion'|'horario'|'inscripciones'):void{
     this.seccionActiva=seccion;
     // La página permanece en /grupos-horarios: la navegación es un desplazamiento local.
     setTimeout(()=>document.getElementById(seccion)?.scrollIntoView({behavior:'smooth',block:'start'}),0);
   }
   private pendientes=0;private carga=0;
-  constructor(private http:HttpClient,private cdr:ChangeDetectorRef,private destroyRef:DestroyRef){}
+  constructor(private http:HttpClient,private cdr:ChangeDetectorRef,private destroyRef:DestroyRef){
+    this.destroyRef.onDestroy(()=>{
+      if(this.temporizadorBusquedaAlumno!==null)clearTimeout(this.temporizadorBusquedaAlumno);
+      this.versionBusquedaAlumno++;
+      this.versionGrupoRecomendado++;
+    });
+  }
+  private primeraEntrada=true;
   ngOnInit():void{this.cargar();}
-  ionViewWillEnter():void{this.cargar();}
+  ionViewWillEnter():void{if(this.primeraEntrada){this.primeraEntrada=false;return;}this.cargar();}
   private refresh():void{this.cdr.markForCheck();queueMicrotask(()=>{if(!this.destroyRef.destroyed)this.cdr.detectChanges();});}
   private url():string{
     const server=sessionStorage.getItem('ambar_servidor')||(Capacitor.getPlatform()==='android'?'10.0.2.2':'localhost');
@@ -42,9 +68,16 @@ export class GruposHorariosPage implements OnInit {
     return new HttpHeaders({Authorization:`Bearer ${token}`});
   }
   private errorMsg(e:any):string{
-    if(e?.status===401||e?.status===403)return 'Tu sesión venció o no tienes permisos de Administración.';
-    if(e?.status===0)return 'No se pudo conectar con PHP. Comprueba XAMPP y el servidor.';
-    return e?.error?.mensaje||'No fue posible completar la operación.';
+    const raw=e?.error;
+    let body:any=raw;
+    if(typeof raw==='string'){try{body=JSON.parse(raw);}catch{body=null;}}
+    if(body?.mensaje)return String(body.mensaje);
+    if(body?.message && e?.status!==0)return String(body.message);
+    if(e?.name==='TimeoutError')return 'El servidor tardó demasiado en responder. Comprueba la operación en el catálogo antes de intentarla otra vez.';
+    if(e?.status===401||e?.status===403)return 'Tu sesión venció o no tienes permisos de Administración. Vuelve a iniciar sesión.';
+    if(e?.status===0)return 'No se pudo conectar con PHP. Comprueba Apache, XAMPP y la dirección del servidor.';
+    if(e?.status===500)return 'Error interno de PHP (HTTP 500). Revisa el registro de errores de Apache/XAMPP; no se confirmó el guardado.';
+    return `No se pudo completar la operación (HTTP ${e?.status ?? 'desconocido'}). No intentes guardarla nuevamente sin comprobar los datos.`;
   }
   private consultar(accion:string,alRecibir:(r:any)=>void,actual:number):void{
     this.http.post<any>(this.url(),{accion},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
@@ -61,13 +94,265 @@ export class GruposHorariosPage implements OnInit {
     });
   }
   cargar():void{
-    this.cargando=true;this.error='';this.pendientes=5;const id=++this.carga;this.refresh();
-    this.consultar('listarOrganizacionGrupos',r=>{this.grupos=r.grupos||[];this.horarios=r.horarios||[];this.esquemaListo=r.esquema_listo===true;this.columnasFaltantes=r.columnas_faltantes||[];},id);
-    this.consultar('listarMaterias',r=>{this.materias=[...new Map((r.materias||[]).map((m:any)=>[Number(m.id_materia),m])).values()];},id);
+    this.cargando=true;this.pendientes=5;const id=++this.carga;this.refresh();
+    this.consultar('listarOrganizacionGrupos',r=>{this.grupos=r.grupos||[];this.horarios=r.horarios||[];this.esquemaListo=r.esquema_listo===true;this.columnasFaltantes=r.columnas_faltantes||[];this.proponerGrupoLocal();},id);
+    this.consultar('listarMaterias',r=>{this.materiasReticulas=r.materias||[];this.materias=[...new Map(this.materiasReticulas.map((m:any)=>[Number(m.id_materia),m])).values()];this.proponerGrupoLocal();},id);
     this.consultar('listarDocentes',r=>{this.docentes=r.docentes||[];},id);
     this.consultar('listarSalones',r=>{this.salones=r.salones||[];},id);
     this.consultar('listarEdificios',r=>{this.edificios=r.edificios||[];},id);
+    this.actualizarInscripciones(id);
   }
+  // Solo actualiza la lista que cambió. No recarga materias, salones, horarios ni docentes.
+  private actualizarInscripciones(idCarga?:number):void{
+    this.consultandoInscripciones=true;this.refresh();
+    this.http.post<any>(this.url(),{accion:'tp_inscripcionesAdmin'},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
+      next:r=>{
+        if(idCarga!==undefined && idCarga!==this.carga)return;
+        this.consultandoInscripciones=false;
+        if(r?.status==='success')this.inscripcionesAutorizadas=r.inscripciones||[];
+        else this.error=r?.mensaje||'No fue posible actualizar las listas de alumnos.';
+        this.refresh();
+      },
+      error:e=>{
+        if(idCarga!==undefined && idCarga!==this.carga)return;
+        this.consultandoInscripciones=false;
+        this.error='La inscripción pudo haberse guardado, pero no fue posible actualizar la lista: '+this.errorMsg(e);
+        this.refresh();
+      }
+    });
+  }
+  private actualizarOrganizacion():void{
+    const id=this.carga;
+    this.http.post<any>(this.url(),{accion:'listarOrganizacionGrupos'},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
+      next:r=>{
+        if(id!==this.carga)return;
+        if(r?.status==='success'){
+          this.grupos=r.grupos||[];this.horarios=r.horarios||[];
+          this.esquemaListo=r.esquema_listo===true;
+          this.columnasFaltantes=r.columnas_faltantes||[];
+        }else this.error=r?.mensaje||'No se pudo actualizar el horario. Comprueba los datos antes de volver a guardar.';
+        this.refresh();
+      },
+      error:e=>{if(id===this.carga){this.error='No se pudo recargar el horario: '+this.errorMsg(e);this.refresh();}}
+    });
+  }
+  private actualizarCatalogo(accion:string,asignar:(r:any)=>void):void{
+    this.http.post<any>(this.url(),{accion},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
+      next:r=>{if(r?.status==='success')asignar(r);else this.error=r?.mensaje||'No se pudo actualizar el catálogo.';this.refresh();},
+      error:e=>{this.error=this.errorMsg(e);this.refresh();}
+    });
+  }
+  get alumnosEncontrados():any[]{
+    return this.resultadosBusquedaAlumno;
+  }
+  /**
+   * Propuesta inmediata usando los catálogos ya cargados. No constituye autorización.
+   * PHP verificará retícula real, Kárdex, cupo, requisitos y empalmes al guardar.
+   */
+  private proponerGrupoLocal():void{
+    const alumno=this.alumnosInscripcion[0];
+    if(!alumno || this.sugerenciaValidadaServidor || !this.inscripcion.n_control)return;
+    if(!this.horarios.length || !this.materiasReticulas.length)return;
+    const carrera=Number(alumno.fk_carrera),semestre=Number(alumno.semestre_actual);
+    const codigoPorCarrera:Record<number,string>={9101:'MEC',9102:'ELE',9103:'ELC',9104:'TIC',9105:'LOG',9106:'IND',9107:'GES'};
+    const grupos=new Map<string,{id_grupo:string;materias_sugeridas:number[];afinidad:number;del_semestre:number}>();
+    const inscritos=new Set(this.inscripcionesAutorizadas.filter((s:any)=>String(s.fk_alumno)===this.inscripcion.n_control).map((s:any)=>Number(s.id_materia)));
+    for(const oferta of this.ofertasInscripcion){
+      const id=String(oferta.fk_grupo),materia=Number(oferta.fk_materia);
+      const grupo=this.grupos.find(g=>String(g.id_grupo)===id);
+      if(!grupo || String(grupo.estatus||'').toLowerCase()!=='activo')continue;
+      const prefijo=/^TP(MEC|ELE|ELC|TIC|LOG|IND|GES)1[1-6]$/.exec(id);
+      if(prefijo && prefijo[1]!==codigoPorCarrera[carrera])continue;
+      const planes=this.materiasReticulas.filter((m:any)=>Number(m.id_materia)===materia && Number(m.fk_carrera)===carrera && Number(m.semestre)<=semestre);
+      // Sin Kárdex no podemos dar por cumplido un prerrequisito: no se propone automáticamente.
+      if(!planes.some((m:any)=>Number(m.fk_prerrequisito||0)===0) || inscritos.has(materia))continue;
+      if(!grupos.has(id))grupos.set(id,{id_grupo:id,materias_sugeridas:[],afinidad:prefijo?1:0,del_semestre:0});
+      const r=grupos.get(id)!;
+      if(r.materias_sugeridas.includes(materia))continue;
+      r.materias_sugeridas.push(materia);
+      if(planes.some((m:any)=>Number(m.semestre)===semestre))r.del_semestre++;
+    }
+    const opciones=[...grupos.values()].filter(g=>g.materias_sugeridas.length)
+      .sort((a,b)=>b.del_semestre-a.del_semestre || b.afinidad-a.afinidad || b.materias_sugeridas.length-a.materias_sugeridas.length || a.id_grupo.localeCompare(b.id_grupo));
+    if(!opciones.length){
+      if(!this.grupoLote)this.textoGrupoRecomendado='No se encontró una propuesta local. Puedes elegir un grupo manualmente; PHP validará los requisitos.';
+      return;
+    }
+    // No reemplazar una selección que el administrador ya modificó.
+    const anterior=this.grupoLote;
+    this.gruposRecomendados=opciones;
+    if(!anterior){
+      this.grupoLote=opciones[0].id_grupo;
+      this.materiasLote=[...opciones[0].materias_sugeridas];
+    }
+    this.textoGrupoRecomendado='Grupo sugerido provisionalmente a partir de la oferta cargada. La inscripción todavía NO está autorizada; PHP comprobará todos los requisitos al guardar.';
+    this.refresh();
+  }
+  elegirAlumno(a:any):void{
+    const nControl=String(a.n_control);
+    this.inscripcion.n_control=nControl;
+    this.alumnosInscripcion=[a];
+    this.busquedaAlumno=`${nControl} · ${a.nombres} ${a.apellido_paterno} ${a.apellido_materno}`;
+    this.mostrarSugerencias=false;
+    this.resultadosBusquedaAlumno=[];
+    this.errorBusquedaAlumno='';
+    this.grupoLote='';this.materiasLote=[];
+    this.gruposRecomendados=[];this.textoGrupoRecomendado='';this.errorGrupoRecomendado='';
+    this.sugerenciaValidadaServidor=false;
+    this.grupoCambiadoPorAdministrador=false;
+    const version=++this.versionGrupoRecomendado;
+    // El grupo se propone de inmediato sin bloquear el formulario esperando la red.
+    this.proponerGrupoLocal();
+    this.buscandoGrupoRecomendado=true;
+    this.http.post<any>(this.url(),{accion:'sugerirGrupoInscripcion',n_control:nControl},
+      {headers:this.headers()}).pipe(timeout(8000)).subscribe({
+        next:r=>{
+          if(version!==this.versionGrupoRecomendado || this.destroyRef.destroyed)return;
+          this.buscandoGrupoRecomendado=false;
+          if(r?.status==='success'){
+            this.sugerenciaValidadaServidor=true;
+            this.errorGrupoRecomendado='';
+            this.gruposRecomendados=r.grupos||[];
+            const elegido=String(r.id_grupo_recomendado||'');
+            const sugerido=this.gruposRecomendados.find(g=>String(g.id_grupo)===elegido);
+            if(sugerido){
+              if(!this.grupoCambiadoPorAdministrador){
+                this.grupoLote=elegido;
+                this.materiasLote=(sugerido.materias_sugeridas||[]).map(Number);
+              }
+              this.textoGrupoRecomendado=this.grupoCambiadoPorAdministrador
+                ?'El servidor respondió. Conservamos el grupo que elegiste manualmente; PHP validará esa elección al inscribir.'
+                :'Grupo '+elegido+' recomendado por el servidor. Puedes revisarlo y cambiarlo; el alta se valida nuevamente al guardar.';
+            }else{
+              if(!this.grupoCambiadoPorAdministrador){this.grupoLote='';this.materiasLote=[];}
+              this.textoGrupoRecomendado=r.mensaje_sugerencia||'No se encontró un grupo compatible. Revisa la oferta académica.';
+            }
+          }else this.errorGrupoRecomendado=r?.mensaje||'No se pudo verificar la recomendación.';
+          this.refresh();
+        },
+        error:e=>{
+          if(version!==this.versionGrupoRecomendado || this.destroyRef.destroyed)return;
+          this.buscandoGrupoRecomendado=false;
+          if(this.grupoLote){
+            this.errorGrupoRecomendado='';
+            this.textoGrupoRecomendado='Se propuso un grupo con la oferta cargada. La verificación automática del servidor tardó demasiado; revisa las materias antes de confirmar. PHP validará retícula, cupo y empalmes al inscribir.';
+          }else{
+            this.errorGrupoRecomendado=this.errorMsg(e)+' Puedes elegir un grupo manualmente; PHP verificará todos los requisitos al guardar.';
+          }
+          this.refresh();
+        }
+      });
+    this.refresh();
+  }
+  buscarAlumnoCambiado():void{
+    this.mostrarSugerencias=true;
+    // Un cambio en la búsqueda invalida la selección previa.
+    this.inscripcion.n_control='';
+    this.alumnosInscripcion=[];
+    this.grupoLote='';this.materiasLote=[];
+    this.gruposRecomendados=[];this.buscandoGrupoRecomendado=false;
+    this.sugerenciaValidadaServidor=false;
+    this.textoGrupoRecomendado='';this.errorGrupoRecomendado='';
+    ++this.versionGrupoRecomendado;
+    this.resultadosBusquedaAlumno=[];
+    this.errorBusquedaAlumno='';
+    this.busquedaAlumnoCompletada=false;
+    if(this.temporizadorBusquedaAlumno!==null){
+      clearTimeout(this.temporizadorBusquedaAlumno);
+      this.temporizadorBusquedaAlumno=null;
+    }
+    const version=++this.versionBusquedaAlumno;
+    const buscar=this.busquedaAlumno.trim();
+    if(buscar.length<2){this.buscandoAlumnos=false;this.refresh();return;}
+    this.buscandoAlumnos=true;
+    this.temporizadorBusquedaAlumno=setTimeout(()=>{
+      this.temporizadorBusquedaAlumno=null;
+      this.http.post<any>(this.url(),{accion:'buscarAlumnoInscripcion',buscar},
+        {headers:this.headers()}).pipe(timeout(12000)).subscribe({
+          next:r=>{
+            if(version!==this.versionBusquedaAlumno || this.destroyRef.destroyed)return;
+            this.buscandoAlumnos=false;
+            if(r?.status==='success'){
+              this.resultadosBusquedaAlumno=r.alumnos||[];
+              this.busquedaAlumnoCompletada=true;
+            }else this.errorBusquedaAlumno=r?.mensaje||'No se pudo consultar el catálogo de alumnos.';
+            this.refresh();
+          },
+          error:e=>{
+            if(version!==this.versionBusquedaAlumno || this.destroyRef.destroyed)return;
+            this.buscandoAlumnos=false;
+            this.errorBusquedaAlumno=this.errorMsg(e);
+            this.refresh();
+          }
+        });
+    },300);
+    this.refresh();
+  }
+  get gruposConOferta():string[]{
+    const todos=[...new Set(this.ofertasInscripcion.map(h=>String(h.fk_grupo)))].sort();
+    if(!this.inscripcion.n_control)return todos;
+    const recomendados=this.gruposRecomendados.map(g=>String(g.id_grupo)).filter(g=>todos.includes(g));
+    return [...recomendados,...todos.filter(g=>!recomendados.includes(g))];
+  }
+  esGrupoRecomendado(grupo:string):boolean{
+    return this.gruposRecomendados.some(g=>String(g.id_grupo)===grupo);
+  }
+  get materiasDelGrupoLote():any[]{
+    const seen=new Set<number>();
+    return this.ofertasInscripcion.filter(h=>{
+      const m=Number(h.fk_materia);
+      if(String(h.fk_grupo)!==this.grupoLote || seen.has(m))return false;
+      seen.add(m);return true;
+    });
+  }
+  elegirGrupoLote():void{
+    this.grupoCambiadoPorAdministrador=true;
+    const sugerido=this.gruposRecomendados.find(g=>String(g.id_grupo)===this.grupoLote);
+    // Al cambiar de grupo, no marcar asignaturas incompatibles por defecto.
+    this.materiasLote=sugerido
+      ?(sugerido.materias_sugeridas||[]).map(Number)
+      :this.inscripcion.n_control?[]:this.materiasDelGrupoLote.map(h=>Number(h.fk_materia));
+    this.textoGrupoRecomendado=sugerido
+      ?(this.sugerenciaValidadaServidor?'Grupo '+this.grupoLote+' recomendado por el servidor. Revisa las materias antes de inscribir.':'Grupo '+this.grupoLote+' sugerido provisionalmente. El servidor comprobará todos los requisitos al inscribir.')
+      :this.grupoLote?'Este grupo no fue recomendado automáticamente. Selecciona las materias con cuidado; el servidor comprobará los requisitos.':'';
+    this.refresh();
+  }
+  estaEnLote(id:number):boolean{return this.materiasLote.includes(Number(id));}
+  alternarMateriaLote(id:number,marcada:boolean):void{
+    const materia=Number(id);
+    this.materiasLote=marcada?[...new Set([...this.materiasLote,materia])]:this.materiasLote.filter(v=>v!==materia);
+    this.refresh();
+  }
+  inscribirLote():void{
+    this.ultimaOperacionIntentada='tp_inscribirAlumnoAdminLote';
+    if(this.guardando)return;
+    this.error='';this.mensaje='';
+    const control=this.inscripcion.n_control.trim();
+    if(!this.alumnosInscripcion.some(a=>String(a.n_control)===control)){
+      this.error='Selecciona primero un alumno de la lista de resultados.';this.refresh();return;
+    }
+    const validas=new Set(this.materiasDelGrupoLote.map(h=>Number(h.fk_materia)));
+    const materias=[...new Set(this.materiasLote.map(Number))];
+    if(!this.grupoLote || !materias.length || materias.some(id=>!validas.has(id))){
+      this.error='Selecciona un grupo y al menos una materia programada.';this.refresh();return;
+    }
+    this.enviar('tp_inscribirAlumnoAdminLote',{n_control:control,id_grupo:this.grupoLote,materias});
+  }
+  get horarioSinCambios():boolean{
+    const prev=this.horarioMateriaActual;
+    if(!prev.length)return false;
+    if(prev.some(h=>Number(h.fk_docente)!==Number(this.oferta.fk_docente)||Number(h.fk_salon)!==Number(this.oferta.fk_salon)))return false;
+    const actual=this.semana.filter(d=>Number(d.horas)>0).map(d=>`${d.dia_semana}|${d.hora_inicio}|${this.minutos(d.hora_inicio,Number(d.horas))}`).sort();
+    const viejo=prev.map(h=>`${h.dia_semana}|${String(h.hora_inicio).slice(0,5)}|${String(h.hora_fin).slice(0,5)}`).sort();
+    return actual.length===viejo.length && actual.every((v,i)=>v===viejo[i]);
+  }
+  get ofertasInscripcion():any[]{
+    const found=new Map<string,any>();
+    for(const h of this.horarios){if(!Number(h.fk_materia)||!Number(h.fk_docente))continue;const k=String(h.fk_grupo)+'|'+String(h.fk_materia);if(!found.has(k))found.set(k,h);}
+    return [...found.values()].sort((a,b)=>String(a.fk_grupo).localeCompare(String(b.fk_grupo)));
+  }
+  get inscripcionesGrupo():any[]{return this.inscripcionesAutorizadas.filter(x=>String(x.fk_grupo)===this.inscripcion.id_grupo && Number(x.id_materia)===Number(this.inscripcion.id_materia));}
+  seleccionarOfertaInscripcion(value:string):void{const [grupo,materia]=value.split('|');this.inscripcion.id_grupo=grupo||'';this.inscripcion.id_materia=Number(materia)||0;}
   get grupoSeleccionado():any{return this.grupos.find(g=>g.id_grupo===this.oferta.id_grupo);}
   get materiaSeleccionada():any{return this.materias.find(m=>Number(m.id_materia)===Number(this.oferta.fk_materia));}
   get creditos():number{return Number(this.materiaSeleccionada?.creditos||0);}
@@ -109,7 +394,7 @@ export class GruposHorariosPage implements OnInit {
     return this.esquemaListo && !!this.oferta.id_grupo && !!this.oferta.fk_materia &&
       !!this.oferta.fk_docente && !!this.oferta.fk_salon &&
       this.horasProgramadas === this.creditos && this.creditos > 0 &&
-      !this.avisoEmpalmeSemana && (this.horarioMateriaActual.length === 0 || this.oferta.reemplazar) && !this.guardando;
+      !this.avisoEmpalmeSemana && !this.horarioSinCambios && (this.horarioMateriaActual.length === 0 || this.oferta.reemplazar) && !this.guardando;
   }
   get patronesDisponibles():{codigo:string;etiqueta:string;horas:number[]}[]{
     const c=this.creditos;
@@ -161,22 +446,46 @@ export class GruposHorariosPage implements OnInit {
   }
   enviar(accion:string,data:any):void{
     if(this.guardando)return;
-    this.guardando=true;this.error='';this.mensaje='';this.refresh();
-    this.http.post<any>(this.url(),{accion,...data},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
+    this.guardando=true;this.accionEnCurso=accion;this.ultimaOperacionIntentada=accion;this.error='';this.mensaje='';this.refresh();
+    this.http.post<any>(this.url(),{accion,...data},{headers:this.headers()}).pipe(timeout(25000), finalize(()=>{this.guardando=false;this.accionEnCurso='';this.refresh();})).subscribe({
       next:r=>{
-        this.guardando=false;
+        this.guardando=false;this.accionEnCurso='';
         if(r?.status==='success'){
           this.mensaje=r.mensaje||'Guardado correctamente.';
-          if(accion==='crearGrupoOrganizacion')this.oferta.id_grupo=String(this.nuevo.id_grupo).trim().toUpperCase();
-          if(accion==='registrarEdificio')this.nuevoEdificio={nombre_edificio:'',ubicacion:''};
-          if(accion==='registrarSalon')this.nuevoSalon={tipo_salon:'',piso:0,fk_edificio:this.nuevoSalon.fk_edificio};
-          if(accion==='prepararEsquemaHorarios')this.esquemaListo=true;
-          this.cargar();
-        }else this.error=r?.mensaje||'No se pudo guardar.';
+          this.ultimaAccion=accion;
+          if(accion==='crearGrupoOrganizacion'){
+            this.oferta.id_grupo=String(this.nuevo.id_grupo).trim().toUpperCase();
+            this.actualizarOrganizacion();
+          }else if(accion==='registrarEdificio'){
+            this.nuevoEdificio={nombre_edificio:'',ubicacion:''};
+            this.actualizarCatalogo('listarEdificios',v=>{this.edificios=v.edificios||[];});
+          }else if(accion==='registrarSalon'){
+            this.nuevoSalon={tipo_salon:'',piso:0,fk_edificio:this.nuevoSalon.fk_edificio};
+            this.actualizarCatalogo('listarSalones',v=>{this.salones=v.salones||[];});
+          }else if(accion==='guardarMateriaGrupoSemana'){
+            this.oferta.reemplazar=false;
+            this.actualizarOrganizacion();
+          }else if(['actualizarCapacidadGrupo','vincularSesionAnterior','eliminarMateriaGrupoSemana','prepararEsquemaHorarios'].includes(accion)){
+            if(accion==='prepararEsquemaHorarios')this.esquemaListo=true;
+            this.actualizarOrganizacion();
+          }else if(accion==='tp_inscribirAlumnoAdmin' || accion==='tp_inscribirAlumnoAdminLote'){
+            // Actualizar solo la matrícula, preservando la materia elegida y la posición de scroll.
+            this.actualizarInscripciones();
+          }
+        }else this.error=r?.mensaje||'El servidor rechazó la operación sin especificar el motivo.';
         this.refresh();
       },
-      error:e=>{this.guardando=false;this.error=this.errorMsg(e);this.refresh();}
+      error:e=>{
+        this.guardando=false;this.accionEnCurso='';
+        this.error=this.errorMsg(e);this.refresh();
+      }
     });
+  }
+  inscribirAlumno():void{
+    this.ultimaOperacionIntentada='tp_inscribirAlumnoAdmin';
+    this.error='';this.mensaje='';
+    if(!this.inscripcion.n_control.trim()||!this.inscripcion.id_grupo||!this.inscripcion.id_materia)return;
+    this.enviar('tp_inscribirAlumnoAdmin',{...this.inscripcion,n_control:this.inscripcion.n_control.trim()});
   }
   habilitarHorarios():void{
     if(this.esquemaListo)return;
@@ -208,10 +517,13 @@ export class GruposHorariosPage implements OnInit {
     this.enviar('actualizarCapacidadGrupo',{id_grupo:this.oferta.id_grupo,capacidad:cupo});
   }
   guardarSemana():void{
+    this.ultimaOperacionIntentada='guardarMateriaGrupoSemana';
+    this.error='';this.mensaje='';
     if(!this.esquemaListo){this.error='Habilita primero los horarios multimateria con un respaldo de MySQL.';return;}
     if(!this.oferta.id_grupo||!this.oferta.fk_materia||!this.oferta.fk_docente||!this.oferta.fk_salon){this.error='Selecciona grupo, materia, docente y salón.';return;}
     if(this.avisoEmpalmeSemana){this.error=this.avisoEmpalmeSemana;return;}
-    if(this.horarioMateriaActual.length && !this.oferta.reemplazar){this.error='Para actualizar una materia existente, confirma primero el reemplazo de su propio horario.';return;}
+    if(this.horarioSinCambios){this.mensaje='Este horario ya está guardado; no hay cambios pendientes.';this.error='';this.refresh();return;}
+    if(this.horarioMateriaActual.length && !this.oferta.reemplazar){this.error='Para actualizar una materia existente, confirma primero el reemplazo de su propio horario.';this.refresh();return;}
     const elegidas=this.semana.filter(d=>Number(d.horas)>0);
     if(!elegidas.length||elegidas.length>6||this.horasProgramadas!==this.creditos){this.error=`Las horas semanales deben sumar exactamente ${this.creditos} créditos.`;return;}
     const sesiones=elegidas.map(d=>({dia_semana:d.dia_semana,hora_inicio:d.hora_inicio,hora_fin:this.minutos(d.hora_inicio,Number(d.horas))}));

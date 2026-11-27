@@ -173,3 +173,9 @@ a { color:var(--ambar-wine); }
    Las tablas, etiquetas y campos conservan su propia alineacion legible. */
 .page-wrap .panel h2 { text-align: center; }
 @media (max-width: 640px) { .page-wrap .panel h2 { text-align: center; } }
+
+/* Pie común: aparece tras el contenido (no superpuesto) en todas las páginas. */
+.page-wrap { min-height: calc(100dvh - 62px - 76px); }
+@media (max-width: 730px) {
+  .page-wrap { min-height: calc(100dvh - 62px - 115px); }
+}
