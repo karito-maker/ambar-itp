@@ -39,10 +39,37 @@ export class GruposHorariosPage implements OnInit {
   cupoActual=30;
   oferta={id_grupo:'',fk_materia:0,fk_docente:0,fk_salon:0,reemplazar:false};
   semana:Dia[]=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(d=>({dia_semana:d,horas:0,hora_inicio:'08:00'}));
+  catalogoHorarios:any[]=[]; idCatalogo=0;
+  semanaCatalogo:Dia[]= ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(d=>({dia_semana:d,horas:0,hora_inicio:'08:00'}));
+  totalSugerido=4; inicioCatalogo='08:00'; patronElegido='LM'; personalizarCatalogo=false;
+  buscarCatalogo=''; filtroHorasCatalogo=0; ultimoHorarioCatalogo=0;
+  get opcionesCatalogo():{codigo:string;nombre:string;horas:number[]}[]{
+    const nombres:Record<string,string>={LM:'Lunes y miércoles',MJ:'Martes y jueves',LMV:'Lunes, miércoles y viernes',MJV:'Martes, jueves y viernes'};
+    return Object.keys(nombres).map(codigo=>({codigo,nombre:nombres[codigo],horas:this.totalSugerido===4?(codigo.length===2?[2,2]:[2,1,1]):this.totalSugerido===5?(codigo.length===2?[3,2]:[2,2,1]):(codigo.length===2?[3,3]:[2,2,2])}));
+  }
+  patronCatalogo(codigo:string):void{
+    this.patronElegido=codigo;
+    const indices:Record<string,number[]>={LM:[0,2],MJ:[1,3],LMV:[0,2,4],MJV:[1,3,4]};
+    const dias=indices[codigo]||[];const horas=this.opcionesCatalogo.find(x=>x.codigo===codigo)?.horas||[];
+    this.semanaCatalogo.forEach((d,i)=>{d.horas=horas[dias.indexOf(i)]||0;d.hora_inicio=this.inicioCatalogo;});
+  }
+  cambiarTotalCatalogo(n:number):void{this.totalSugerido=n;this.patronCatalogo(this.patronElegido);}
+  cambiarInicioCatalogo():void{this.semanaCatalogo.forEach(d=>d.hora_inicio=this.inicioCatalogo);}
+  alternarPersonalizacion():void{this.personalizarCatalogo=!this.personalizarCatalogo;if(!this.personalizarCatalogo)this.patronCatalogo(this.patronElegido);}
+  get catalogoFiltrado():any[]{const q=this.buscarCatalogo.toLowerCase().trim();return this.catalogoHorarios.filter(h=>(!this.filtroHorasCatalogo||Number(h.horas)===this.filtroHorasCatalogo)&&(!q||(`${h.id_catalogo} ${this.etiquetaCatalogo(h)}`).toLowerCase().includes(q)));}
+  get horarioDuplicado():any{if(!this.catalogoValido)return null;const actual=this.semanaCatalogo.filter(d=>d.horas>0).map(d=>`${d.dia_semana}|${d.hora_inicio}|${this.minutos(d.hora_inicio,d.horas)}`).sort().join(';');return this.catalogoHorarios.find(h=>(h.sesiones||[]).map((d:any)=>`${d.dia_semana}|${String(d.hora_inicio).slice(0,5)}|${String(d.hora_fin).slice(0,5)}`).sort().join(';')===actual);}
+  usarHorarioCatalogo(h:any):void{if(!this.creditos||Number(h.horas)!==this.creditos)return;this.idCatalogo=Number(h.id_catalogo);this.elegirCatalogo();this.irASeccion('programacion');}
+  get horasCatalogo():number{return this.semanaCatalogo.reduce((n,d)=>n+Number(d.horas||0),0);}
+  get catalogoCompatible():any[]{return this.catalogoHorarios.filter(h=>Number(h.horas)===this.creditos);}
+  etiquetaCatalogo(h:any):string{return (h.sesiones||[]).map((d:any)=>`${d.dia_semana} ${d.hora_inicio}–${d.hora_fin}`).join(' · ');}
+  get catalogoValido():boolean{return this.horasCatalogo>0 && this.semanaCatalogo.every(d=>!d.horas||(/^([01]\d|2[0-3]):[0-5]\d$/.test(d.hora_inicio)&&!!this.minutos(d.hora_inicio,Number(d.horas))));}
+  registrarCatalogo():void{if(!this.catalogoValido)return;this.enviar('registrarCatalogoHorario',{sesiones:this.semanaCatalogo.filter(d=>d.horas>0).map(d=>({dia_semana:d.dia_semana,hora_inicio:d.hora_inicio,hora_fin:this.minutos(d.hora_inicio,Number(d.horas))}))});}
+  eliminarCatalogo(h:any):void{if(Number(h.usos)>0)return;if(confirm('¿Eliminar este horario del catálogo?'))this.enviar('eliminarCatalogoHorario',{id_catalogo:h.id_catalogo});}
+  elegirCatalogo():void{this.limpiarHoras();const h=this.catalogoCompatible.find(x=>Number(x.id_catalogo)===Number(this.idCatalogo));if(!h)return;for(const ses of h.sesiones){const dia=this.semana.find(d=>d.dia_semana===ses.dia_semana);if(dia){dia.hora_inicio=ses.hora_inicio;const [a,b]=ses.hora_inicio.split(':').map(Number);const [c,e]=ses.hora_fin.split(':').map(Number);dia.horas=(60*(c-a)+e-b)/60;}}this.refresh();}
   dias=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
   mensaje='';error='';cargando=false;guardando=false;mostrarTodo=false;accionEnCurso='';ultimaOperacionIntentada='';
-  seccionActiva:'infraestructura'|'grupos'|'programacion'|'horario'|'inscripciones'='infraestructura';
-  irASeccion(seccion:'infraestructura'|'grupos'|'programacion'|'horario'|'inscripciones'):void{
+  seccionActiva:'infraestructura'|'grupos'|'programacion'|'horario'|'inscripciones'|'catalogo'='infraestructura';
+  irASeccion(seccion:'infraestructura'|'grupos'|'programacion'|'horario'|'inscripciones'|'catalogo'):void{
     this.seccionActiva=seccion;
     // La página permanece en /grupos-horarios: la navegación es un desplazamiento local.
     setTimeout(()=>document.getElementById(seccion)?.scrollIntoView({behavior:'smooth',block:'start'}),0);
@@ -56,7 +83,7 @@ export class GruposHorariosPage implements OnInit {
     });
   }
   private primeraEntrada=true;
-  ngOnInit():void{this.cargar();}
+  ngOnInit():void{this.patronCatalogo(this.patronElegido);this.cargar();}
   ionViewWillEnter():void{if(this.primeraEntrada){this.primeraEntrada=false;return;}this.cargar();}
   private refresh():void{this.cdr.markForCheck();queueMicrotask(()=>{if(!this.destroyRef.destroyed)this.cdr.detectChanges();});}
   private url():string{
@@ -94,11 +121,12 @@ export class GruposHorariosPage implements OnInit {
     });
   }
   cargar():void{
-    this.cargando=true;this.pendientes=5;const id=++this.carga;this.refresh();
+    this.cargando=true;this.pendientes=6;const id=++this.carga;this.refresh();
     this.consultar('listarOrganizacionGrupos',r=>{this.grupos=r.grupos||[];this.horarios=r.horarios||[];this.esquemaListo=r.esquema_listo===true;this.columnasFaltantes=r.columnas_faltantes||[];this.proponerGrupoLocal();},id);
     this.consultar('listarMaterias',r=>{this.materiasReticulas=r.materias||[];this.materias=[...new Map(this.materiasReticulas.map((m:any)=>[Number(m.id_materia),m])).values()];this.proponerGrupoLocal();},id);
     this.consultar('listarDocentes',r=>{this.docentes=r.docentes||[];},id);
     this.consultar('listarSalones',r=>{this.salones=r.salones||[];},id);
+    this.consultar('listarCatalogoHorarios',r=>{this.catalogoHorarios=r.catalogo||[];},id);
     this.consultar('listarEdificios',r=>{this.edificios=r.edificios||[];},id);
     this.actualizarInscripciones(id);
   }
@@ -122,6 +150,7 @@ export class GruposHorariosPage implements OnInit {
     });
   }
   private actualizarOrganizacion():void{
+    this.actualizarCatalogo('listarCatalogoHorarios',r=>{this.catalogoHorarios=r.catalogo||[];});
     const id=this.carga;
     this.http.post<any>(this.url(),{accion:'listarOrganizacionGrupos'},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
       next:r=>{
@@ -391,7 +420,7 @@ export class GruposHorariosPage implements OnInit {
     return '';
   }
   get puedeGuardarSemana():boolean{
-    return this.esquemaListo && !!this.oferta.id_grupo && !!this.oferta.fk_materia &&
+    return this.esquemaListo && !!this.idCatalogo && !!this.oferta.id_grupo && !!this.oferta.fk_materia &&
       !!this.oferta.fk_docente && !!this.oferta.fk_salon &&
       this.horasProgramadas === this.creditos && this.creditos > 0 &&
       !this.avisoEmpalmeSemana && !this.horarioSinCambios && (this.horarioMateriaActual.length === 0 || this.oferta.reemplazar) && !this.guardando;
@@ -405,8 +434,9 @@ export class GruposHorariosPage implements OnInit {
   }
   get capacidadValida():boolean{return Number.isInteger(Number(this.nuevo.capacidad))&&Number(this.nuevo.capacidad)>=1&&Number(this.nuevo.capacidad)<=30;}
   normalizarCapacidad():void{const v=Number(this.nuevo.capacidad);this.nuevo.capacidad=Number.isFinite(v)?Math.min(30,Math.max(1,Math.trunc(v))):30;this.refresh();}
-  seleccionarGrupo():void{this.cupoActual=Number(this.grupoSeleccionado?.capacidad||30);this.oferta.fk_materia=0;this.oferta.fk_docente=0;this.oferta.fk_salon=0;this.oferta.reemplazar=false;this.limpiarHoras();}
+  seleccionarGrupo():void{this.idCatalogo=0;this.cupoActual=Number(this.grupoSeleccionado?.capacidad||30);this.oferta.fk_materia=0;this.oferta.fk_docente=0;this.oferta.fk_salon=0;this.oferta.reemplazar=false;this.limpiarHoras();}
   elegirMateria():void{
+    this.idCatalogo=0;
     this.oferta.reemplazar=false;
     this.limpiarHoras();
     const existentes=this.horarioMateriaActual;
@@ -453,7 +483,11 @@ export class GruposHorariosPage implements OnInit {
         if(r?.status==='success'){
           this.mensaje=r.mensaje||'Guardado correctamente.';
           this.ultimaAccion=accion;
-          if(accion==='crearGrupoOrganizacion'){
+          if(accion==='registrarCatalogoHorario'||accion==='eliminarCatalogoHorario'){
+            this.catalogoHorarios=r.catalogo||[];
+            if(accion==='registrarCatalogoHorario'){this.ultimoHorarioCatalogo=Number(r.id_catalogo);this.buscarCatalogo='';this.filtroHorasCatalogo=0;}
+            if(accion==='eliminarCatalogoHorario'&&Number(data.id_catalogo)===Number(this.idCatalogo)){this.idCatalogo=0;this.limpiarHoras();}
+          }else if(accion==='crearGrupoOrganizacion'){
             this.oferta.id_grupo=String(this.nuevo.id_grupo).trim().toUpperCase();
             this.actualizarOrganizacion();
           }else if(accion==='registrarEdificio'){
@@ -528,7 +562,8 @@ export class GruposHorariosPage implements OnInit {
     if(!elegidas.length||elegidas.length>6||this.horasProgramadas!==this.creditos){this.error=`Las horas semanales deben sumar exactamente ${this.creditos} créditos.`;return;}
     const sesiones=elegidas.map(d=>({dia_semana:d.dia_semana,hora_inicio:d.hora_inicio,hora_fin:this.minutos(d.hora_inicio,Number(d.horas))}));
     if(sesiones.some(s=>!s.hora_fin)){this.error='Las sesiones deben terminar el mismo día. Revisa las horas de inicio.';return;}
-    this.enviar('guardarMateriaGrupoSemana',{...this.oferta,sesiones});
+    if(!this.idCatalogo){this.error='Selecciona un horario del catálogo.';return;}
+    this.enviar('guardarMateriaGrupoSemana',{...this.oferta,id_catalogo:this.idCatalogo});
   }
   retirarMateria(m:any):void{
     if(!this.oferta.id_grupo||!m?.fk_materia)return;

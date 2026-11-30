@@ -99,15 +99,15 @@ export class GestionAlumnosPage implements OnInit {
     const [ya,ma,da]=fecha.split('-').map(Number);
     return ya-a-(ma<m || (ma===m&&da<d) ? 1 : 0);
   }
-  normalizarControl(valor: unknown): string { return String(valor ?? '').replace(/\D/g, '').slice(0, 8); }
+  normalizarControl(valor: unknown): string { return String(valor ?? '').replace(/\D/g, '').slice(0, 6); }
   limitarControl(event: any): void { const valor = this.normalizarControl(event.detail.value); this.form.n_control = valor; if (event.target.value !== valor) event.target.value = valor; }
   guardar():void {this.mensaje='';this.error='';if(this.guardando)return;
     const f = this.form;
     if (new TextEncoder().encode(f.contrasena).length < 8 || new TextEncoder().encode(f.contrasena).length > 72 || f.contrasena !== this.confirmarAcceso) { this.error = 'Ingresa una contraseña de 8 a 72 bytes y confirma que coincida.'; return; }
-    if (!/^\d{1,8}$/.test(f.n_control.trim()) || !f.nombre.trim() ||
+    if (!/^\d{1,6}$/.test(f.n_control.trim()) || !f.nombre.trim() ||
         !f.apellido_paterno.trim() || !f.apellido_materno.trim() ||
         f.nombre.trim().length > 100 || f.snombre.trim().length > 100 || f.apellido_paterno.trim().length > 70 || f.apellido_materno.trim().length > 70) {
-      this.error = 'Completa el número de control (1–8 dígitos), nombres y apellidos.'; return;
+      this.error = 'Completa el número de control (1–6 dígitos), nombres y apellidos.'; return;
     }
     const ahora = new Date();
     const hoy = `${ahora.getFullYear()}-${String(ahora.getMonth()+1).padStart(2,'0')}-${String(ahora.getDate()).padStart(2,'0')}`;

@@ -8,6 +8,7 @@
     <nav class="org-top-links" aria-label="Secciones de organización">
       <button type="button" [class.active]="seccionActiva==='infraestructura'" (click)="irASeccion('infraestructura')">Edificios y salones</button>
       <button type="button" [class.active]="seccionActiva==='grupos'" (click)="irASeccion('grupos')">Grupos</button>
+      <button type="button" [class.active]="seccionActiva==='catalogo'" (click)="irASeccion('catalogo')">Catálogo de horarios</button>
       <button type="button" [class.active]="seccionActiva==='programacion'" (click)="irASeccion('programacion')">Programar materias</button>
       <button type="button" [class.active]="seccionActiva==='horario'" (click)="irASeccion('horario')">Horario completo</button>
       <button type="button" [class.active]="seccionActiva==='inscripciones'" (click)="irASeccion('inscripciones')">Inscribir alumnos</button>
@@ -77,10 +78,45 @@
     </section>
   </div>
 
-  <div id="programacion" class="org-section-label"><span>03</span><h2>Materias, docentes y distribución de días</h2></div>
+  <div id="catalogo" class="org-section-label"><span>03</span><h2>Catálogo de horarios</h2></div>
+  <section class="panel org-card">
+    <h3>Crear horario</h3>
+    <p class="muted">Registra una distribución semanal reutilizable. No necesitas seleccionar materia, docente ni salón.</p>
+    <div class="org-quick">
+      <div class="org-quick-controls" *ngIf="!personalizarCatalogo">
+        <strong>1. Horas por semana</strong>
+        <div class="org-choices"><button type="button" *ngFor="let n of [4,5,6]" [class.selected]="totalSugerido===n" [attr.aria-pressed]="totalSugerido===n" (click)="cambiarTotalCatalogo(n)">{{n}} horas</button></div>
+        <strong>2. Días de clase</strong>
+        <div class="org-patterns"><button type="button" *ngFor="let o of opcionesCatalogo" [class.selected]="patronElegido===o.codigo" [attr.aria-pressed]="patronElegido===o.codigo" (click)="patronCatalogo(o.codigo)"><b>{{o.nombre}}</b><small>{{o.horas.join(' + ')}} h</small></button></div>
+        <strong>3. Hora de inicio</strong>
+        <ion-item><ion-input type="time" aria-label="Hora de inicio común" [(ngModel)]="inicioCatalogo" (ionChange)="cambiarInicioCatalogo()"></ion-input></ion-item>
+      </div>
+      <button type="button" class="org-custom" (click)="alternarPersonalizacion()">{{personalizarCatalogo?'Volver a configuración rápida':'Personalizar días y horas'}}</button>
+      <div class="org-days" *ngIf="personalizarCatalogo">
+        <div class="org-day" *ngFor="let d of semanaCatalogo"><b>{{d.dia_semana}}</b>
+          <ion-item><ion-select label="Duración" labelPlacement="stacked" [(ngModel)]="d.horas"><ion-select-option [value]="0">Sin clase</ion-select-option><ion-select-option *ngFor="let n of [1,2,3,4]" [value]="n">{{n}} h</ion-select-option></ion-select></ion-item>
+          <ion-item *ngIf="d.horas"><ion-input type="time" label="Inicio" labelPlacement="stacked" [(ngModel)]="d.hora_inicio"></ion-input></ion-item>
+        </div>
+      </div>
+      <div class="org-preview"><div class="org-preview-heading"><strong>Vista previa semanal</strong><span>{{horasCatalogo}} h</span></div>
+        <div class="org-preview-days"><div *ngFor="let d of semanaCatalogo" [class.has-class]="d.horas"><b>{{d.dia_semana}}</b><small>{{d.horas ? d.hora_inicio+' – '+(minutos(d.hora_inicio,d.horas)||'Hora inválida') : 'Libre'}}</small></div></div>
+      </div>
+      <p class="org-helper" *ngIf="horarioDuplicado">Este horario ya existe. Puedes reutilizarlo sin registrarlo otra vez.</p>
+      <p class="org-conflict" *ngIf="!catalogoValido">Selecciona al menos un día y verifica las horas de inicio y término.</p>
+      <ion-button expand="block" (click)="registrarCatalogo()" [disabled]="guardando||!catalogoValido||!!horarioDuplicado">{{accionEnCurso==='registrarCatalogoHorario'?'Guardando…':'Guardar horario'}}</ion-button>
+      <p class="org-confirmacion" role="status" *ngIf="mensaje && ultimaAccion==='registrarCatalogoHorario'">{{mensaje}}</p>
+      <p class="org-conflict" role="alert" *ngIf="error && (ultimaOperacionIntentada==='registrarCatalogoHorario'||ultimaOperacionIntentada==='eliminarCatalogoHorario')">{{error}}</p>
+    </div>
+    <h3>Horarios registrados ({{catalogoHorarios.length}})</h3>
+    <div class="org-fields"><ion-item><ion-input label="Buscar horario" labelPlacement="stacked" placeholder="Día, hora o número" [(ngModel)]="buscarCatalogo"></ion-input></ion-item><ion-item><ion-select label="Horas semanales" labelPlacement="stacked" [(ngModel)]="filtroHorasCatalogo"><ion-select-option [value]="0">Todas</ion-select-option><ion-select-option *ngFor="let n of [4,5,6]" [value]="n">{{n}} horas</ion-select-option></ion-select></ion-item></div>
+    <p *ngIf="!catalogoFiltrado.length" class="muted">{{catalogoHorarios.length?'No hay coincidencias.':'Aún no hay horarios registrados.'}}</p>
+    <div class="org-catalog-list"><article *ngFor="let h of catalogoFiltrado" [class.recent]="h.id_catalogo==ultimoHorarioCatalogo"><div><strong>{{h.horas}} horas semanales</strong><small>Horario {{h.id_catalogo}} · {{h.usos>0?'En uso':'Sin asignar'}}</small></div><p>{{etiquetaCatalogo(h)}}</p><div class="org-catalog-meta"><span class="org-state" [class.in-use]="h.usos>0">{{h.usos>0?'En uso':'Disponible'}}</span><span class="org-state-count" *ngIf="h.usos>0">Asignado {{h.usos}} {{h.usos===1?'vez':'veces'}}</span></div><div class="org-catalog-actions"><ion-button size="small" fill="outline" *ngIf="creditos && +h.horas===creditos" (click)="usarHorarioCatalogo(h)">Usar este horario</ion-button><ion-button size="small" fill="outline" [disabled]="guardando||h.usos>0" (click)="eliminarCatalogo(h)">{{h.usos>0?'No se puede eliminar':'Eliminar horario'}}</ion-button></div></article></div>
+  </section>
+
+  <div id="programacion" class="org-section-label"><span>04</span><h2>Asignación de materias, docentes y horarios</h2></div>
   <section class="panel org-card">
     <div class="org-step">OFERTA Y HORARIOS</div><h3>Programar una materia {{oferta.id_grupo ? 'en '+oferta.id_grupo : 'en un grupo'}}</h3>
-    <p class="muted">Cada materia puede tener un profesor y un salón diferentes. Escoge una distribución sugerida o establece manualmente los días, horas e inicio de cada clase. Todas las sesiones se reunirán en el horario del grupo.</p>
+    <p class="muted">Selecciona un horario del catálogo compatible con los créditos de la materia. Aquí se comprueba la disponibilidad del grupo, docente y salón.</p>
     <p class="org-alert" *ngIf="!oferta.id_grupo">Selecciona primero un grupo en la sección anterior. El formulario permanece visible para que puedas preparar la distribución semanal.</p>
     <div class="org-fields">
       <ion-item><ion-select name="asignatura" label="Materia *" labelPlacement="floating" [(ngModel)]="oferta.fk_materia" (ionChange)="elegirMateria()"><ion-select-option *ngFor="let m of materias" [value]="m.id_materia">{{m.nombre_materia}} · {{m.creditos}} créditos</ion-select-option></ion-select></ion-item>
@@ -89,28 +125,20 @@
     </div>
     <div class="org-schedule">
       <div class="org-schedule-header"><h3>Distribución semanal</h3><span>Créditos: <strong>{{creditos}}</strong> · Horas programadas: <strong [class.org-good]="horasProgramadas===creditos&&creditos>0" [class.org-bad]="horasProgramadas!==creditos">{{horasProgramadas}}</strong></span></div>
-      <p class="muted">Puedes elegir diferentes combinaciones de días según los créditos. Si ninguna te conviene, asigna manualmente hasta cuatro horas por día; la suma debe coincidir con los créditos y no debe haber empalmes.</p>
-      <div class="org-presets" *ngIf="patronesDisponibles.length" aria-label="Distribuciones sugeridas de días"><ion-button *ngFor="let patron of patronesDisponibles" size="small" fill="outline" (click)="aplicarPatron(patron.codigo)">{{patron.etiqueta}}</ion-button><ion-button size="small" fill="outline" (click)="limpiarHoras()">Personalizada</ion-button></div>
-      <p *ngIf="avisoEmpalmeSemana" class="org-conflict" role="alert">{{avisoEmpalmeSemana}} Cambia el inicio o elige otros días; TecPlus no permitirá guardar un empalme.</p>
-      <p class="org-helper" *ngIf="!patronesDisponibles.length && !creditos">Selecciona una materia para ver sus distribuciones de días recomendadas.</p>
-      <div class="org-days">
-        <div class="org-day" *ngFor="let d of semana">
-          <b>{{d.dia_semana}}</b>
-          <ion-item><ion-select label="Horas ese día" labelPlacement="stacked" [name]="'horas'+d.dia_semana" [(ngModel)]="d.horas"><ion-select-option [value]="0">Sin clase</ion-select-option><ion-select-option [value]="1">1 hora</ion-select-option><ion-select-option [value]="2">2 horas</ion-select-option><ion-select-option [value]="3">3 horas</ion-select-option><ion-select-option [value]="4">4 horas</ion-select-option></ion-select></ion-item>
-          <ion-item><ion-input type="time" label="Hora de inicio" labelPlacement="stacked" [name]="'desde'+d.dia_semana" [(ngModel)]="d.hora_inicio" [disabled]="!d.horas"></ion-input></ion-item>
-          <span class="org-end">{{d.horas ? ('Termina a las '+ minutos(d.hora_inicio,d.horas)) : 'Día libre'}}</span>
-        </div>
-      </div>
+      <ion-item><ion-select label="Horario del catálogo *" labelPlacement="stacked" [(ngModel)]="idCatalogo" (ionChange)="elegirCatalogo()"><ion-select-option *ngFor="let h of catalogoCompatible" [value]="h.id_catalogo">{{etiquetaCatalogo(h)}}</ion-select-option></ion-select></ion-item>
+      <p class="muted" *ngIf="creditos && !catalogoCompatible.length">No hay horarios de {{creditos}} horas. <button type="button" class="org-custom" (click)="irASeccion('catalogo')">Crear horario</button></p>
+      <p *ngIf="avisoEmpalmeSemana" class="org-conflict" role="alert">{{avisoEmpalmeSemana}} Selecciona otro horario compatible.</p>
+      <div class="org-days"><div class="org-day" *ngFor="let d of semana"><b>{{d.dia_semana}}</b><span>{{d.horas ? (d.hora_inicio+' – '+minutos(d.hora_inicio,d.horas)) : 'Día libre'}}</span></div></div>
       <p *ngIf="horarioMateriaActual.length" class="org-alert">Se cargaron los días y las horas que esta materia ya tiene registrados ({{horarioMateriaActual.length}} sesiones). Si deseas cambiarlos, confirma a continuación. Las otras asignaturas permanecerán intactas.</p>
       <label class="org-check" *ngIf="horarioMateriaActual.length"><input type="checkbox" [(ngModel)]="oferta.reemplazar"/> Confirmo reemplazar únicamente el horario de esta materia</label>
-      <div class="org-schedule-actions"><ion-button fill="outline" (click)="limpiarHoras()" [disabled]="guardando">Limpiar días</ion-button><span class="org-save-done" role="status" *ngIf="horarioSinCambios">✓ Horario actualizado</span><ion-button *ngIf="!horarioSinCambios" (click)="guardarSemana()" [disabled]="!puedeGuardarSemana">{{accionEnCurso==='guardarMateriaGrupoSemana'?'Guardando horario…':(horarioMateriaActual.length?'Guardar cambios en esta materia':'Agregar materia y guardar horario')}}</ion-button></div>
+      <div class="org-schedule-actions"><span class="org-save-done" role="status" *ngIf="horarioSinCambios">✓ Horario actualizado</span><ion-button *ngIf="!horarioSinCambios" (click)="guardarSemana()" [disabled]="!puedeGuardarSemana">{{accionEnCurso==='guardarMateriaGrupoSemana'?'Guardando horario…':(horarioMateriaActual.length?'Guardar cambios en esta materia':'Asignar materia y horario')}}</ion-button></div>
       <p class="org-confirmacion" role="status" *ngIf="mensaje && ultimaAccion==='guardarMateriaGrupoSemana'">{{mensaje}}</p>
       <p class="org-conflict" role="alert" *ngIf="error && ultimaOperacionIntentada==='guardarMateriaGrupoSemana'">{{error}}</p>
       <p class="org-confirmacion" role="status" *ngIf="horarioSinCambios && !guardando">Este horario ya está registrado. Para modificarlo, cambia los datos y confirma el reemplazo. No necesitas volver a guardarlo si está igual.</p>
     </div>
   </section>
 
-  <div id="horario" class="org-section-label"><span>04</span><h2>Horario completo del grupo</h2></div>
+  <div id="horario" class="org-section-label"><span>05</span><h2>Horario completo del grupo</h2></div>
   <section class="panel org-card">
     <h3>{{oferta.id_grupo ? 'Horario completo de '+oferta.id_grupo : 'Selecciona un grupo para consultar su horario'}}</h3>
     <p class="muted">Se muestran juntas todas las materias del grupo, con sus docentes, aulas, edificios y horas. Cada registro conserva su día de la semana.</p>
@@ -127,7 +155,7 @@
   </section>
   <section class="panel org-card"><h3>Consultar otros grupos</h3><p class="muted">Selecciona un grupo para ver sus materias o actualizar su programación, sin duplicar registros.</p><div class="org-groups"><button type="button" class="org-group" *ngFor="let g of grupos" (click)="oferta.id_grupo=g.id_grupo;seleccionarGrupo()"><strong>{{g.id_grupo}}</strong><span>{{g.total_materias}} materias · {{g.total_sesiones}} sesiones · máximo {{g.capacidad}}</span></button></div><p class="org-empty" *ngIf="!grupos.length">Todavía no hay grupos registrados.</p></section>
 
-  <div id="inscripciones" class="org-section-label"><span>05</span><h2>Inscribir alumnos en materias</h2></div>
+  <div id="inscripciones" class="org-section-label"><span>06</span><h2>Inscribir alumnos en materias</h2></div>
   <section class="panel org-card">
     <h3>Inscripción rápida desde Administración</h3>
     <p class="muted">Busca al estudiante por nombre o número de control, elige un grupo y confirma sus materias en una sola operación. Las inscripciones se guardan juntas: si una incumple cupo, retícula, prerrequisitos o empalmes, no se realiza ninguna.</p>

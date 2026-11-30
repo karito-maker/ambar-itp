@@ -48,6 +48,9 @@ interface HorarioDocente {
 }
 
 interface AlumnoRelacionado {
+  puede_calificar?: boolean;
+  tipo_curso?: string;
+  motivo_captura?: string;
   id_grupo: string;
   id_materia: number;
   nombre_materia: string;
@@ -303,6 +306,7 @@ ipServidor: string =
     else {this.filtroMateriaAlumnos=key;this.ofertaAsistencia=key;this.cargarListaAsistencia();void this.irASeccionDocente('alumnos');}
   }
   calificarAlumnoDirecto(alumno:AlumnoRelacionado):void {
+    if(alumno.puede_calificar !== true) return;
     this.seleccionarGrupoMateria(alumno.id_grupo+'|'+alumno.id_materia);
     this.calificacionForm.n_control=alumno.n_control;
     void this.irASeccionDocente('calificaciones');
@@ -393,7 +397,7 @@ ipServidor: string =
       typeof f.id_grupo === 'string' && f.id_grupo.length > 0 && this.gruposDocente.some(g => g.id_grupo === f.id_grupo && g.id_materia === f.id_materia) &&
       this.alumnosCalificables.some(a => a.n_control === f.n_control) &&
       /^[\p{L}0-9][\p{L}0-9 ./-]{2,39}$/u.test(periodo) &&
-      ['ORDINARIO', 'ESPECIAL', 'SEGUNDA OPORTUNIDAD'].includes(f.tipo_calificacion) &&
+      ['ORDINARIO', 'REPITE', 'ESPECIAL'].includes(this.tipoCursoAutomatico) &&
       f.calificacion !== null && Number.isFinite(nota) &&
       Number.isInteger(nota) && nota >= 0 && nota <= 100;
   }
@@ -426,7 +430,7 @@ ipServidor: string =
     if(calificacion===null||calificacion===undefined||!Number.isInteger(Number(calificacion))||Number(calificacion)<0||Number(calificacion)>100)return;
     if(!window.confirm('¿Aplicar esta corrección autorizada? Quedará en el historial de auditoría.'))return;
     this.apiExtensionDocente('tp_corregirNota',{id_solicitud:sol.id_solicitud,calificacion:Number(calificacion)},()=>{
-      delete this.notasCorregidas[sol.id_solicitud];this.cargarExtensionesDocente();this.cargarMisCalificacionesDocente();
+      delete this.notasCorregidas[sol.id_solicitud];this.cargarExtensionesDocente();this.cargarMisCalificacionesDocente();this.cargarMisAlumnosRelacionados();
     });
   }
   calificacionesDocente: CalificacionDocente[] = [];
@@ -478,8 +482,12 @@ ipServidor: string =
     return [...vistos].map(([n_control,nombre_alumno])=>({n_control,nombre_alumno}));
   }
 
+  get tipoCursoAutomatico(): string {
+    return this.alumnosCalificables.find(a => a.n_control === this.calificacionForm.n_control)?.tipo_curso || '';
+  }
+
   get alumnosCalificables(): AlumnoRelacionado[] {
-    return this.alumnosRelacionados.filter(a => a.id_grupo === this.calificacionForm.id_grupo && a.id_materia === this.calificacionForm.id_materia);
+    return this.alumnosRelacionados.filter(a => a.puede_calificar === true && a.id_grupo === this.calificacionForm.id_grupo && a.id_materia === this.calificacionForm.id_materia);
   }
 
   seleccionarGrupoMateria(key:string):void {
@@ -956,7 +964,7 @@ ipServidor: string =
     this.errorCalificacion = '';
     this.http.post<{status: string; mensaje?: string}>(
       this.urlRegistro(),
-      { accion: 'registrarCalificacionDocente', ...f, periodo: this.periodoAcademicoActual(), calificacion: Number(f.calificacion) },
+      { accion: 'registrarCalificacionDocente', ...f, tipo_calificacion: this.tipoCursoAutomatico, periodo: this.periodoAcademicoActual(), calificacion: Number(f.calificacion) },
       { headers: this.encabezados(token) }
     ).subscribe({
       next: r => {
@@ -964,9 +972,12 @@ ipServidor: string =
         this.guardandoCalificacion = false;
         if (r.status === 'success') {
           this.mensajeCalificacion = r.mensaje || 'Calificación guardada';
+          const baja = alumno.tipo_curso === 'ESPECIAL' && Number(f.calificacion) < 70;
           this.calificacionForm.n_control = '';
           this.calificacionForm.calificacion = null;
+          this.alumnosRelacionados = this.alumnosRelacionados.map(a => a.n_control === alumno.n_control && (a.id_materia === alumno.id_materia || baja) ? {...a, puede_calificar: false, motivo_captura: 'Calificación final registrada.'} : a);
           this.cargarMisCalificacionesDocente();
+          this.cargarMisAlumnosRelacionados();
         } else this.errorCalificacion = r.mensaje || 'No fue posible guardar la calificación';
         this.cdr.detectChanges();
       },
