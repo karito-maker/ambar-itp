@@ -43,15 +43,27 @@ export class GruposHorariosPage implements OnInit {
   semanaCatalogo:Dia[]= ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(d=>({dia_semana:d,horas:0,hora_inicio:'08:00'}));
   totalSugerido=4; inicioCatalogo='08:00'; patronElegido='LM'; personalizarCatalogo=false;
   buscarCatalogo=''; filtroHorasCatalogo=0; ultimoHorarioCatalogo=0;
+  private get patronesCatalogo():{codigo:string;nombre:string;dias:number[]}[]{
+    const patrones=[
+      {codigo:'LM',nombre:'Lunes y miércoles',dias:[0,2]},
+      {codigo:'MJ',nombre:'Martes y jueves',dias:[1,3]},
+      {codigo:'LMV',nombre:'Lunes, miércoles y viernes',dias:[0,2,4]},
+      {codigo:'MJV',nombre:'Martes, jueves y viernes',dias:[1,3,4]},
+      {codigo:'VS',nombre:'Viernes y sábado',dias:[4,5]},
+      {codigo:'LMS',nombre:'Lunes, miércoles y sábado',dias:[0,2,5]},
+      {codigo:'MJS',nombre:'Martes, jueves y sábado',dias:[1,3,5]},
+      {codigo:'S',nombre:'Solo sábado',dias:[5]}
+    ];
+    return patrones.filter(p=>p.dias.length*4>=this.totalSugerido);
+  }
   get opcionesCatalogo():{codigo:string;nombre:string;horas:number[]}[]{
-    const nombres:Record<string,string>={LM:'Lunes y miércoles',MJ:'Martes y jueves',LMV:'Lunes, miércoles y viernes',MJV:'Martes, jueves y viernes'};
-    return Object.keys(nombres).map(codigo=>({codigo,nombre:nombres[codigo],horas:this.totalSugerido===4?(codigo.length===2?[2,2]:[2,1,1]):this.totalSugerido===5?(codigo.length===2?[3,2]:[2,2,1]):(codigo.length===2?[3,3]:[2,2,2])}));
+    return this.patronesCatalogo.map(p=>({codigo:p.codigo,nombre:p.nombre,horas:p.dias.map((_,i)=>Math.floor(this.totalSugerido/p.dias.length)+(i<this.totalSugerido%p.dias.length?1:0))}));
   }
   patronCatalogo(codigo:string):void{
-    this.patronElegido=codigo;
-    const indices:Record<string,number[]>={LM:[0,2],MJ:[1,3],LMV:[0,2,4],MJV:[1,3,4]};
-    const dias=indices[codigo]||[];const horas=this.opcionesCatalogo.find(x=>x.codigo===codigo)?.horas||[];
-    this.semanaCatalogo.forEach((d,i)=>{d.horas=horas[dias.indexOf(i)]||0;d.hora_inicio=this.inicioCatalogo;});
+    const patron=this.patronesCatalogo.find(p=>p.codigo===codigo)||this.patronesCatalogo[0];
+    this.patronElegido=patron.codigo;
+    const horas=this.opcionesCatalogo.find(x=>x.codigo===patron.codigo)?.horas||[];
+    this.semanaCatalogo.forEach((d,i)=>{d.horas=horas[patron.dias.indexOf(i)]||0;d.hora_inicio=this.inicioCatalogo;});
   }
   cambiarTotalCatalogo(n:number):void{this.totalSugerido=n;this.patronCatalogo(this.patronElegido);}
   cambiarInicioCatalogo():void{this.semanaCatalogo.forEach(d=>d.hora_inicio=this.inicioCatalogo);}

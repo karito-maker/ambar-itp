@@ -88,6 +88,7 @@
         <div class="org-choices"><button type="button" *ngFor="let n of [4,5,6]" [class.selected]="totalSugerido===n" [attr.aria-pressed]="totalSugerido===n" (click)="cambiarTotalCatalogo(n)">{{n}} horas</button></div>
         <strong>2. Días de clase</strong>
         <div class="org-patterns"><button type="button" *ngFor="let o of opcionesCatalogo" [class.selected]="patronElegido===o.codigo" [attr.aria-pressed]="patronElegido===o.codigo" (click)="patronCatalogo(o.codigo)"><b>{{o.nombre}}</b><small>{{o.horas.join(' + ')}} h</small></button></div>
+        <p class="muted" *ngIf="totalSugerido>4">Para cursar {{totalSugerido}} horas incluyendo sábado, selecciona una combinación de días. Cada sesión admite hasta 4 horas.</p>
         <strong>3. Hora de inicio</strong>
         <ion-item><ion-input type="time" aria-label="Hora de inicio común" [(ngModel)]="inicioCatalogo" (ionChange)="cambiarInicioCatalogo()"></ion-input></ion-item>
       </div>
