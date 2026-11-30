@@ -1,0 +1,58 @@
+
+
+name: Generar IPA TecPlus
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-26
+    timeout-minutes: 40
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v5
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24.15.0'
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Compilar Ionic
+        run: npm run build
+
+      - name: Sincronizar iOS
+        run: npx cap sync ios
+
+      - name: Generar IPA
+        run: |
+          cd ios/App
+          xcodebuild build \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO
+
+          mkdir -p build/Payload
+          cp -R build/Release-iphoneos/App.app build/Payload/
+          cd build
+          zip -qr TecPlus.ipa Payload
+
+      - name: Publicar IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: TecPlus-iPhone
+          path: ios/App/build/TecPlus.ipa
+          if-no-files-found: error
+          retention-days: 7
