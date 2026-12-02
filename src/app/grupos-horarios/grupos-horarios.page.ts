@@ -15,7 +15,7 @@ type Dia = {dia_semana:string; horas:number; hora_inicio:string};
   imports: [SiteFooterComponent, CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]
 })
 export class GruposHorariosPage implements OnInit {
-  limitarControlInscripcion(event:any):void { const valor=String(event.detail.value ?? "").replace(/\D/g, "").slice(0,8); this.inscripcion.n_control=valor; if(event.target.value!==valor)event.target.value=valor; }
+  limitarControlInscripcion(event:any):void { const valor=String(event.detail.value ?? "").replace(/\D/g, "").slice(0,6); this.inscripcion.n_control=valor; if(event.target.value!==valor)event.target.value=valor; }
   alumnosInscripcion:any[]=[]; inscripcionesAutorizadas:any[]=[]; inscripcion={n_control:'',id_grupo:'',id_materia:0};
   // Alta rápida: seleccionar estudiante y materias del mismo grupo, una sola confirmación.
   busquedaAlumno=''; mostrarSugerencias=false; grupoLote=''; materiasLote:number[]=[];
@@ -33,6 +33,8 @@ export class GruposHorariosPage implements OnInit {
   private grupoCambiadoPorAdministrador=false;
   ultimaAccion=''; consultandoInscripciones=false;
 
+  carreraArea:Record<string,number>={};
+  paqueteReinscripcion:any[]=[]; periodoReinscripcion=''; motivoReinscripcion='';
   grupos:any[]=[]; horarios:any[]=[]; materias:any[]=[]; docentes:any[]=[]; salones:any[]=[]; edificios:any[]=[];
   esquemaListo=true; columnasFaltantes:string[]=[]; nuevoEdificio={nombre_edificio:'',ubicacion:''}; nuevoSalon={tipo_salon:'',piso:0,fk_edificio:0};
   nuevo={id_grupo:'',capacidad:30};
@@ -136,7 +138,7 @@ export class GruposHorariosPage implements OnInit {
     this.cargando=true;this.pendientes=6;const id=++this.carga;this.refresh();
     this.consultar('listarOrganizacionGrupos',r=>{this.grupos=r.grupos||[];this.horarios=r.horarios||[];this.esquemaListo=r.esquema_listo===true;this.columnasFaltantes=r.columnas_faltantes||[];this.proponerGrupoLocal();},id);
     this.consultar('listarMaterias',r=>{this.materiasReticulas=r.materias||[];this.materias=[...new Map(this.materiasReticulas.map((m:any)=>[Number(m.id_materia),m])).values()];this.proponerGrupoLocal();},id);
-    this.consultar('listarDocentes',r=>{this.docentes=r.docentes||[];},id);
+    this.consultar('listarDocentes',r=>{this.docentes=r.docentes||[];this.carreraArea=r.carrera_area||{};},id);
     this.consultar('listarSalones',r=>{this.salones=r.salones||[];},id);
     this.consultar('listarCatalogoHorarios',r=>{this.catalogoHorarios=r.catalogo||[];},id);
     this.consultar('listarEdificios',r=>{this.edificios=r.edificios||[];},id);
@@ -237,6 +239,7 @@ export class GruposHorariosPage implements OnInit {
     this.mostrarSugerencias=false;
     this.resultadosBusquedaAlumno=[];
     this.errorBusquedaAlumno='';
+    this.paqueteReinscripcion=[];this.periodoReinscripcion='';this.motivoReinscripcion='';
     this.grupoLote='';this.materiasLote=[];
     this.gruposRecomendados=[];this.textoGrupoRecomendado='';this.errorGrupoRecomendado='';
     this.sugerenciaValidadaServidor=false;
@@ -246,7 +249,7 @@ export class GruposHorariosPage implements OnInit {
     this.proponerGrupoLocal();
     this.buscandoGrupoRecomendado=true;
     this.http.post<any>(this.url(),{accion:'sugerirGrupoInscripcion',n_control:nControl},
-      {headers:this.headers()}).pipe(timeout(8000)).subscribe({
+      {headers:this.headers()}).pipe(timeout(20000)).subscribe({
         next:r=>{
           if(version!==this.versionGrupoRecomendado || this.destroyRef.destroyed)return;
           this.buscandoGrupoRecomendado=false;
@@ -254,6 +257,8 @@ export class GruposHorariosPage implements OnInit {
             this.sugerenciaValidadaServidor=true;
             this.errorGrupoRecomendado='';
             this.gruposRecomendados=r.grupos||[];
+            this.paqueteReinscripcion=(r.paquete||[]).map((x:any)=>({...x,seleccionada:true}));
+            this.periodoReinscripcion=r.periodo||'';this.motivoReinscripcion=r.motivo_paquete||'';
             const elegido=String(r.id_grupo_recomendado||'');
             const sugerido=this.gruposRecomendados.find(g=>String(g.id_grupo)===elegido);
             if(sugerido){
@@ -290,6 +295,7 @@ export class GruposHorariosPage implements OnInit {
     // Un cambio en la búsqueda invalida la selección previa.
     this.inscripcion.n_control='';
     this.alumnosInscripcion=[];
+    this.paqueteReinscripcion=[];this.periodoReinscripcion='';this.motivoReinscripcion='';
     this.grupoLote='';this.materiasLote=[];
     this.gruposRecomendados=[];this.buscandoGrupoRecomendado=false;
     this.sugerenciaValidadaServidor=false;
@@ -304,7 +310,7 @@ export class GruposHorariosPage implements OnInit {
     }
     const version=++this.versionBusquedaAlumno;
     const buscar=this.busquedaAlumno.trim();
-    if(buscar.length<2){this.buscandoAlumnos=false;this.refresh();return;}
+    if(buscar.length<2 && !/^\d$/.test(buscar)){this.buscandoAlumnos=false;this.refresh();return;}
     this.buscandoAlumnos=true;
     this.temporizadorBusquedaAlumno=setTimeout(()=>{
       this.temporizadorBusquedaAlumno=null;
@@ -316,6 +322,8 @@ export class GruposHorariosPage implements OnInit {
             if(r?.status==='success'){
               this.resultadosBusquedaAlumno=r.alumnos||[];
               this.busquedaAlumnoCompletada=true;
+              const exacto=/^\d{1,6}$/.test(buscar)?this.resultadosBusquedaAlumno.find(a=>String(a.n_control)===buscar):null;
+              if(exacto)this.elegirAlumno(exacto);
             }else this.errorBusquedaAlumno=r?.mensaje||'No se pudo consultar el catálogo de alumnos.';
             this.refresh();
           },
@@ -396,6 +404,26 @@ export class GruposHorariosPage implements OnInit {
   seleccionarOfertaInscripcion(value:string):void{const [grupo,materia]=value.split('|');this.inscripcion.id_grupo=grupo||'';this.inscripcion.id_materia=Number(materia)||0;}
   get grupoSeleccionado():any{return this.grupos.find(g=>g.id_grupo===this.oferta.id_grupo);}
   get materiaSeleccionada():any{return this.materias.find(m=>Number(m.id_materia)===Number(this.oferta.fk_materia));}
+  nombreMateriaCarga(id:number):string{return this.materias.find(m=>Number(m.id_materia)===Number(id))?.nombre_materia||this.horarios.find(h=>Number(h.fk_materia)===Number(id))?.nombre_materia||'Materia '+id;}
+  get paqueteSeleccionado():any[]{return this.paqueteReinscripcion.filter(x=>x.seleccionada);}
+  confirmarReinscripcion():void{
+    if(this.guardando||this.buscandoGrupoRecomendado||!this.inscripcion.n_control||!this.periodoReinscripcion||!this.paqueteSeleccionado.length)return;
+    this.enviar('tp_confirmarReinscripcion',{n_control:this.inscripcion.n_control,periodo:this.periodoReinscripcion,materias:this.paqueteSeleccionado.map(x=>({id_grupo:x.id_grupo,id_materia:x.id_materia}))});
+  }
+  get docentesSugeridos():any[]{
+    if(this.cargando||!this.esquemaListo||!this.oferta.id_grupo||!this.oferta.fk_materia||!this.idCatalogo||this.horasProgramadas!==this.creditos)return [];
+    const areas=new Set(this.materiasReticulas.filter(m=>Number(m.id_materia)===Number(this.oferta.fk_materia)).map(m=>Number(this.carreraArea[String(m.fk_carrera)]||0)).filter(a=>a>0));
+    if(!areas.size)return [];
+    const sesiones=this.semana.filter(d=>d.horas>0);
+    const minutos=(h:string)=>{const [a,b]=String(h).split(':').map(Number);return a*60+b;};
+    return this.docentes.filter(d=>areas.has(Number(d.fk_area))&&Number(d.horas_docencia_vigentes)>0).map(d=>{
+      const horarios=this.horarios.filter(h=>Number(h.fk_docente)===Number(d.id_docente)&&!(this.oferta.reemplazar&&String(h.fk_grupo)===this.oferta.id_grupo&&Number(h.fk_materia)===Number(this.oferta.fk_materia)));
+      const carga=horarios.reduce((n,h)=>n+(minutos(h.hora_fin)-minutos(h.hora_inicio))/60,0);
+      const empalme=horarios.some(h=>sesiones.some(dia=>dia.dia_semana===h.dia_semana&&minutos(dia.hora_inicio)<minutos(h.hora_fin)&&minutos(dia.hora_inicio)+dia.horas*60>minutos(h.hora_inicio)));
+      return {...d,carga,empalme,disponibles:Number(d.horas_docencia_vigentes)-carga};
+    }).filter(d=>!d.empalme&&d.disponibles>=this.creditos).sort((a,b)=>b.disponibles-a.disponibles||a.carga-b.carga).slice(0,5);
+  }
+  elegirDocenteSugerido(d:any):void{if(!this.guardando)this.oferta.fk_docente=Number(d.id_docente);}
   get creditos():number{return Number(this.materiaSeleccionada?.creditos||0);}
   get horasProgramadas():number{return this.semana.reduce((n,s)=>n+Number(s.horas||0),0);}
   get horariosDelGrupo():any[]{return this.horarios.filter(h=>String(h.fk_grupo)===this.oferta.id_grupo);}
@@ -514,9 +542,10 @@ export class GruposHorariosPage implements OnInit {
           }else if(['actualizarCapacidadGrupo','vincularSesionAnterior','eliminarMateriaGrupoSemana','prepararEsquemaHorarios'].includes(accion)){
             if(accion==='prepararEsquemaHorarios')this.esquemaListo=true;
             this.actualizarOrganizacion();
-          }else if(accion==='tp_inscribirAlumnoAdmin' || accion==='tp_inscribirAlumnoAdminLote'){
+          }else if(accion==='tp_inscribirAlumnoAdmin' || accion==='tp_inscribirAlumnoAdminLote' || accion==='tp_confirmarReinscripcion'){
             // Actualizar solo la matrícula, preservando la materia elegida y la posición de scroll.
             this.actualizarInscripciones();
+            this.paqueteReinscripcion=[];this.motivoReinscripcion='Para una nueva propuesta, selecciona nuevamente al alumno.';
           }
         }else this.error=r?.mensaje||'El servidor rechazó la operación sin especificar el motivo.';
         this.refresh();

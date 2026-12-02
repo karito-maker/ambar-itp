@@ -1,0 +1,13 @@
+TecPlus — Actualización de operación diaria
+
+Esta entrega incluye la revisión anterior y añade:
+- Búsqueda automática de registros administrativos, con protección de respuestas fuera de orden.
+- Selección automática del alumno cuando el número de control coincide exactamente; se conserva la recomendación de grupos y la validación al confirmar.
+- Captura final consecutiva de calificaciones: selecciona el primer alumno pendiente y avanza al siguiente al guardar. Se limpia la nota cuando cambia el alumno. No se elimina la autorización para corregir notas finales.
+- Pase de lista: después de registrar ausencias y justificaciones, el docente puede confirmar como presentes a los alumnos restantes en una sola operación. El servidor conserva estados anteriores y comprueba permiso e inscripción. La fecha usa el día local del dispositivo. Los controles se bloquean durante el guardado.
+
+Instalación: respaldar ambos proyectos, MySQL y C:\xampp\tecplus_privado; extraer loginapp en carpeta nueva; reemplazar los PHP de api_ionic con los de esta entrega. No importar SQL ni cargar datos demo. npm ci; npm run build; npm run dev. No hay cambios al esquema.
+
+Pruebas manuales: buscar varios registros rápidamente y cambiar de catálogo; localizar un control exacto; inscribir con cupo y sin empalmes; registrar dos notas distintas seguidas y verificar Kárdex; registrar una ausencia, una justificación y confirmar presentes pendientes; repetir para comprobar que no se sobrescriben; comprobar errores de red, roles y móvil.
+
+Verificación realizada: sintaxis PHP, transpilación TypeScript de archivos modificados, integridad ZIP. Pendientes: compilación Angular completa y pruebas con MySQL, iPhone y concurrencia. No se certifica producción institucional. Se conserva la persistencia privada JSON; no se migró a una base transaccional ni se alteraron reglas académicas. No se automatizan calificaciones, aprobaciones ni asistencia sin confirmación humana.

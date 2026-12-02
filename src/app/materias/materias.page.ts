@@ -72,7 +72,8 @@ export class MateriasPage implements OnInit {
 
   constructor(private http: HttpClient, private cdr: ChangeDetectorRef, private destroyRef: DestroyRef) {}
   ngOnInit(): void { this.cargar(); }
-  ionViewWillEnter(): void { this.cargar(); }
+  private primeraEntrada = true;
+  ionViewWillEnter(): void { if(this.primeraEntrada){this.primeraEntrada=false;return;} this.cargar(); }
 
   private refrescar(): void {
     this.cdr.markForCheck();

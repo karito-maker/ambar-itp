@@ -332,16 +332,25 @@ export class AdministracionPage implements OnInit {
       error:e=>{this.restableciendo=false;this.error=this.fallo(e);this.refresh();}
     });
   }
-  buscarCatalogo():void {this.pagina=0;this.cargar();}
+  private versionCatalogo=0;
+  private temporizadorCatalogo: ReturnType<typeof setTimeout>|null=null;
+  programarBusqueda():void {
+    if(this.actual)return;
+    if(this.temporizadorCatalogo!==null)clearTimeout(this.temporizadorCatalogo);
+    this.temporizadorCatalogo=setTimeout(()=>{this.temporizadorCatalogo=null;this.buscarCatalogo();},350);
+  }
+  buscarCatalogo():void {if(this.actual||this.guardando)return;this.pagina=0;this.cargar();}
   navegarPagina(p:number):void {if(p<0||p>=this.paginaMax||this.cargando)return;this.pagina=p;this.cargar();}
   cargar():void{
+    if(this.temporizadorCatalogo!==null){clearTimeout(this.temporizadorCatalogo);this.temporizadorCatalogo=null;}
+    const version=++this.versionCatalogo;
     this.cargando=true;this.error='';this.mensaje='';this.actual=null;this.refresh();
     this.http.post<any>(this.url(),{accion:'catalogoEditableAdmin',tabla:this.tabla,buscar:this.filtro,pagina:this.pagina},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{this.cargando=false;
+      next:r=>{if(version!==this.versionCatalogo)return;this.cargando=false;
         if(r?.status==='success'){this.registros=Array.isArray(r.registros)?r.registros:[];this.columnas=Array.isArray(r.columnas)?r.columnas:[];this.clave=r.clave_primaria||'';this.referencias=r.referencias||{};this.totalRegistros=Number(r.total||0);this.registrosPorPagina=Number(r.tam_pagina||50);if(this.editarControlPendiente){const exacto=this.registros.find(x=>String(x[this.clave])===this.editarControlPendiente);this.editarControlPendiente='';if(exacto)this.editar(exacto);}}
         else this.error=r?.mensaje||'No se pudo consultar.';
         this.refresh();},
-      error:e=>{this.cargando=false;this.error=this.fallo(e);this.refresh();}
+      error:e=>{if(version!==this.versionCatalogo)return;this.cargando=false;this.error=this.fallo(e);this.refresh();}
     });
   }
   editar(r:Record<string,any>):void{

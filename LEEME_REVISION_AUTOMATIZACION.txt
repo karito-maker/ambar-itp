@@ -1,0 +1,9 @@
+TECPLUS — Revisión de automatización, diciembre 2026
+
+Cambios: alta de alumno con contraseña capturada y acceso directo; búsqueda alternativa de seis asignaturas compatibles con cupo (hasta 5000 candidatos), validación con reglas existentes antes de guardar el paquete; registro sin mensaje falso de fallo si una operación secundaria falla; catálogos de alumnos y docentes sin corte de 500, consulta de bajas y retículas en bloque; protección ante respuestas tardías al seleccionar carrera; eliminación de carga inicial duplicada; control de seis dígitos en captura de inscripción; acceso con controles cortos; cambio de contraseña docente transaccional.
+
+Instalación: respaldar loginapp, api_ionic, base ionic y C:\xampp\tecplus_privado. Extraer frontend en carpeta nueva. Copiar PHP operativos al api_ionic existente; no ejecutar cargar_listas_demo.php ni importar SQL. npm ci, npm run build, npx cap sync (si corresponde), npm run dev. Conservar configuración del servidor y estado privado.
+
+Pruebas pendientes en entorno real: registrar alumno con contraseña, iniciar sesión inmediatamente; registrar alumno de semestre 1 con 6 ofertas, probar grupo lleno y alternativa, conflicto de horarios y ausencia de oferta; verificar capacidad y docente; consultar alumnos y retículas; probar restablecimiento y cambio de clave; comprobar iPhone y sábado. Validar relación UNIQUE de datos_contacto.fk_alumno en MySQL. No se incluye exportación real de la BD.
+
+Alcance: revisión estática; PHP lint y transpile TypeScript no sustituyen compilación Angular ni pruebas MySQL/iOS. La persistencia JSON privada y MySQL no comparten transacción; para producción real se requiere migración autorizada a almacenamiento transaccional, HTTPS, usuario MySQL de mínimos privilegios, control de acceso y auditoría, respaldo/recuperación, pruebas de concurrencia, paginación de catálogos y periodos académicos configurables. No se garantiza preparación para producción.

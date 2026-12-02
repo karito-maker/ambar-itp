@@ -1,0 +1,44 @@
+TECPLUS - ULTIMO AJUSTE DE OPERACION
+
+Se conserva el panel administrativo original. No se cambian tablas, relaciones,
+colores, tipografias, permisos ni configuracion de compilacion movil.
+
+1. Grupos y horarios > Programacion: al seleccionar materia y horario del
+catalogo, se sugieren hasta cinco docentes con area vinculada a la carrera,
+contrato docente activo y horas de clase disponibles sin empalme. Seleccionar
+una sugerencia rellena el docente; guardar conserva las validaciones existentes.
+La disponibilidad se estima con las clases programadas, no con compromisos
+externos o actividades administrativas no registradas como clases. Si faltan
+vinculos carrera-area o contratos vigentes, permanece la seleccion manual.
+
+2. Grupos y horarios > Inscripcion rapida: seleccionar un alumno genera, si
+existe reticula explicita, una propuesta de hasta seis materias pendientes por
+confirmacion, incluso en grupos distintos. Se consideran semestre registrado,
+Kardex, intentos, prerrequisitos, cupo, carrera y empalmes. La busqueda tiene un
+limite de 4000 pasos; busca alternativas pero no garantiza una combinacion
+optima. Se permite desmarcar materias. El servidor valida de nuevo antes de
+confirmar todas las materias seleccionadas bajo el bloqueo existente del
+almacenamiento privado. No cambia semestre ni impone un nuevo limite total de
+carga. La inscripcion individual y por grupo siguen disponibles.
+
+3. Docente > Mis materias y grupos: jornada del dia, proxima clase semanal
+programada, pendientes de calificacion final, acceso a pase de lista y captura.
+La agenda es semanal; no contempla festivos no registrados en el modelo actual.
+
+4. Consultas academicas con tiempo limite, menos consultas repetidas de Kardex
+al sugerir cargas y actualizacion de matricula sin recargar toda la pagina.
+Los errores de confirmacion requieren comprobar los registros antes de repetir.
+
+INSTALACION: Respaldar las carpetas y la base de datos. Reemplazar loginapp y
+api_ionic correspondientes; conservar C:\xampp\tecplus_privado. No importar SQL.
+En loginapp ejecutar npm ci, npm run build, npm run dev. Para iOS regenerar la
+compilacion con npx cap sync ios o el flujo existente de Codemagic; los archivos
+web nativos precompilados del ZIP son anteriores a este ajuste.
+
+VERIFICACION: Sintaxis PHP de todos los endpoints, transpilacion de los dos TS
+modificados, pruebas aisladas del buscador de combinaciones (alternativa sin
+empalme, rechazo de empalme con horario existente) y ZIP. No se dispone de las
+dependencias Angular instaladas, base MySQL real ni iPhone para comprobar la
+compilacion completa y los flujos de extremo a extremo. El almacenamiento
+privado JSON y la configuracion HTTP existentes se conservan; no constituyen
+una certificacion para produccion institucional.

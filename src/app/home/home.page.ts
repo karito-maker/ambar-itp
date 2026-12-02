@@ -228,17 +228,33 @@ ipServidor: string =
   errorAlumnosRelacionados = '';
   private versionConsultaAlumnos = 0;
 
-  fechaAsistencia:string=new Date().toISOString().slice(0,10); ofertaAsistencia=''; listaAsistencia:any[]=[]; cargandoAsistencia=false;
+  fechaAsistencia:string=new Date().toLocaleDateString('sv-SE'); ofertaAsistencia=''; listaAsistencia:any[]=[]; cargandoAsistencia=false;
+  guardandoAsistencia=false; mensajeAsistencia=''; errorAsistencia=''; private versionAsistencia=0;
   get opcionesAsistencia():GrupoDocente[]{return this.gruposDocente.filter(g=>Number(g.id_materia)>0);}
+  get pendientesAsistencia():number{return this.listaAsistencia.filter(a=>a.estado==='SIN_REGISTRO').length;}
   cargarListaAsistencia():void{
-    const [id_grupo,id]=this.ofertaAsistencia.split('|');const id_materia=Number(id);this.listaAsistencia=[];
-    if(!id_grupo||!id_materia||!this.fechaAsistencia)return;
-    this.cargandoAsistencia=true;this.apiExtensionDocente('tp_listaAsistenciaDocente',{id_grupo,id_materia,fecha:this.fechaAsistencia},r=>{this.listaAsistencia=r.alumnos||[];this.cargandoAsistencia=false;});
+    const version=++this.versionAsistencia,token=this.obtenerToken();
+    const [id_grupo,id]=this.ofertaAsistencia.split('|');const id_materia=Number(id);this.listaAsistencia=[];this.cargandoAsistencia=false;this.errorAsistencia='';
+    if(!token||!id_grupo||!id_materia||!this.fechaAsistencia)return;
+    this.cargandoAsistencia=true;
+    this.http.post<any>(this.urlRegistro(),{accion:'tp_listaAsistenciaDocente',id_grupo,id_materia,fecha:this.fechaAsistencia},{headers:this.encabezados(token)}).pipe(timeout(15000)).subscribe({
+      next:r=>{if(version!==this.versionAsistencia||this.obtenerToken()!==token)return;this.cargandoAsistencia=false;if(r?.status==='success')this.listaAsistencia=r.alumnos||[];else this.errorAsistencia=r?.mensaje||'No se pudo consultar la lista.';this.cdr.detectChanges();},
+      error:e=>{if(version!==this.versionAsistencia||this.obtenerToken()!==token)return;this.cargandoAsistencia=false;this.errorAsistencia=e?.error?.mensaje||'No se pudo consultar la lista. Intenta actualizar.';this.cdr.detectChanges();}
+    });
   }
-  registrarAsistencia(n_control:string,estado:string):void{
-    const [id_grupo,id]=this.ofertaAsistencia.split('|');const id_materia=Number(id);if(!id_grupo||!id_materia)return;
-    this.apiExtensionDocente('tp_guardarAsistenciaDocente',{id_grupo,id_materia,fecha:this.fechaAsistencia,n_control,estado},()=>{
-      const row=this.listaAsistencia.find(a=>a.n_control===n_control);if(row)row.estado=estado;
+  registrarAsistencia(n_control:string,estado:string):void{this.guardarAsistencia('tp_guardarAsistenciaDocente',{n_control,estado});}
+  registrarPresentesPendientes():void{
+    const controles=this.listaAsistencia.filter(a=>a.estado==='SIN_REGISTRO').map(a=>String(a.n_control));
+    if(!controles.length||!window.confirm(`¿Confirmas que los ${controles.length} alumnos sin registro estuvieron presentes? Las ausencias y justificaciones ya guardadas se conservarán.`))return;
+    this.guardarAsistencia('tp_presentesPendientes',{controles});
+  }
+  private guardarAsistencia(accion:string,datos:Record<string,unknown>):void{
+    const token=this.obtenerToken(),[id_grupo,id]=this.ofertaAsistencia.split('|'),id_materia=Number(id);
+    if(!token||!id_grupo||!id_materia||this.guardandoAsistencia||this.cargandoAsistencia)return;
+    this.guardandoAsistencia=true;this.errorAsistencia='';this.mensajeAsistencia='';
+    this.http.post<any>(this.urlRegistro(),{accion,id_grupo,id_materia,fecha:this.fechaAsistencia,...datos},{headers:this.encabezados(token)}).pipe(timeout(20000)).subscribe({
+      next:r=>{if(this.obtenerToken()!==token)return;this.guardandoAsistencia=false;if(r?.status==='success'){this.mensajeAsistencia=r.mensaje||'Asistencia guardada.';this.cargarListaAsistencia();}else this.errorAsistencia=r?.mensaje||'No se pudo guardar.';this.cdr.detectChanges();},
+      error:e=>{if(this.obtenerToken()!==token)return;this.guardandoAsistencia=false;this.errorAsistencia=e?.error?.mensaje||'No se confirmó el guardado. Actualiza la lista antes de repetirlo.';this.cdr.detectChanges();}
     });
   }
   horariosInscritosAlumno:HorarioReferencia[]=[];
@@ -299,14 +315,37 @@ ipServidor: string =
     await this.contenido.scrollToTop(200);
   }
 
+  get diaDocenteHoy():string {
+    const d=new Intl.DateTimeFormat('es-MX',{weekday:'long',timeZone:'America/Mexico_City'}).format(new Date());return d.charAt(0).toUpperCase()+d.slice(1);
+  }
+  get clasesDocenteHoy():HorarioDocente[]{return this.horariosDocente.filter(h=>h.dia_semana===this.diaDocenteHoy).sort((a,b)=>a.hora_inicio.localeCompare(b.hora_inicio));}
+  get proximaClaseDocente():HorarioDocente|undefined{
+    const dias=['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'];
+    const hoy=dias.indexOf(this.diaDocenteHoy);const hora=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Mexico_City'}).format(new Date());
+    const distancia=(h:HorarioDocente)=>{let d=(dias.indexOf(h.dia_semana)-hoy+7)%7;if(d===0&&h.hora_inicio.slice(0,5)<hora)d=7;return d;};
+    return [...this.horariosDocente].filter(h=>dias.includes(h.dia_semana)).sort((a,b)=>distancia(a)-distancia(b)||a.hora_inicio.localeCompare(b.hora_inicio))[0];
+  }
+  get pendientesTotalesDocente():number{return this.alumnosRelacionados.filter(a=>a.puede_calificar===true).length;}
+  abrirPendientesDocente():void{
+    if(this.guardandoCalificacion)return;
+    const a=this.alumnosRelacionados.find(x=>x.puede_calificar===true);if(a)this.calificarAlumnoDirecto(a);else void this.irASeccionDocente('calificaciones');
+  }
+  pasarListaHoy(h:HorarioDocente):void{
+    if(this.guardandoAsistencia)return;
+    this.fechaAsistencia=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Mexico_City'}).format(new Date());
+    this.abrirGrupoDocente(h.id_grupo,h.id_materia,false);
+    setTimeout(()=>document.getElementById('pase-lista-docente')?.scrollIntoView({behavior:'smooth',block:'start'}),250);
+  }
   filtroMateriaAlumnos = '';
   abrirGrupoDocente(grupo:string,materia:number,calificar:boolean):void {
     const key=grupo+'|'+materia;
+    if(calificar&&this.guardandoCalificacion)return;
+    if(!calificar&&this.guardandoAsistencia)return;
     if(calificar){this.seleccionarGrupoMateria(key);void this.irASeccionDocente('calificaciones');}
     else {this.filtroMateriaAlumnos=key;this.ofertaAsistencia=key;this.cargarListaAsistencia();void this.irASeccionDocente('alumnos');}
   }
   calificarAlumnoDirecto(alumno:AlumnoRelacionado):void {
-    if(alumno.puede_calificar !== true) return;
+    if(alumno.puede_calificar !== true || this.guardandoCalificacion) return;
     this.seleccionarGrupoMateria(alumno.id_grupo+'|'+alumno.id_materia);
     this.calificacionForm.n_control=alumno.n_control;
     void this.irASeccionDocente('calificaciones');
@@ -388,12 +427,14 @@ ipServidor: string =
     return ''; // Julio no corresponde a uno de los periodos configurados.
   }
 
+  get pendientesGrupoDocente(): number { return this.alumnosCalificables.length; }
+
   get calificacionLista(): boolean {
     const f = this.calificacionForm;
     const nota = Number(f.calificacion);
     const periodo = this.periodoAcademicoActual();
     return this.sesionIniciada && this.rolActual === 'docente' &&
-      !this.guardandoCalificacion && !this.cargandoGruposDocente &&
+      !this.guardandoCalificacion && !this.cargandoGruposDocente && !this.cargandoAlumnosRelacionados &&
       typeof f.id_grupo === 'string' && f.id_grupo.length > 0 && this.gruposDocente.some(g => g.id_grupo === f.id_grupo && g.id_materia === f.id_materia) &&
       this.alumnosCalificables.some(a => a.n_control === f.n_control) &&
       /^[\p{L}0-9][\p{L}0-9 ./-]{2,39}$/u.test(periodo) &&
@@ -491,6 +532,7 @@ ipServidor: string =
   }
 
   seleccionarGrupoMateria(key:string):void {
+    if(this.guardandoCalificacion)return;
     const [grupo,materia]=(key||'').split('|');
     this.calificacionForm.id_grupo=grupo||null;
     this.calificacionForm.id_materia=Number(materia||0);
@@ -498,7 +540,8 @@ ipServidor: string =
   }
 
   alCambiarGrupo(): void {
-    this.calificacionForm.n_control = '';
+    this.calificacionForm.n_control = this.alumnosCalificables[0]?.n_control || '';
+    this.calificacionForm.calificacion = null;
 
     this.mensajeCalificacion = '';
     this.errorCalificacion = '';
@@ -693,7 +736,7 @@ ipServidor: string =
     this.cargandoExpedienteAlumno = true;
     this.cdr.detectChanges();
     this.http.post<RespuestaMiExpediente>(this.urlRegistro(), {accion:'miExpedienteAlumno'},
-      {headers:this.encabezados(token)}).subscribe({
+      {headers:this.encabezados(token)}).pipe(timeout(20000)).subscribe({
       next: r => {
         if (version !== this.versionConsultaExpediente || !this.sesionIniciada ||
             this.rolActual !== 'alumno' || token !== this.obtenerToken()) return;
@@ -784,7 +827,7 @@ ipServidor: string =
     this.http.post<RespuestaGrupos>(
       this.urlRegistro(), { accion: 'misGruposDocente' },
       { headers: this.encabezados(token) }
-    ).subscribe({
+    ).pipe(timeout(20000)).subscribe({
       next: (r) => {
         if (!this.sesionDocenteVigente(token, version, this.versionConsultaGrupos)) return;
         this.cargandoGruposDocente = false;
@@ -832,7 +875,7 @@ ipServidor: string =
     this.http.post<RespuestaHorarios>(
       this.urlRegistro(), { accion: 'misHorariosDocente' },
       { headers: this.encabezados(token) }
-    ).subscribe({
+    ).pipe(timeout(20000)).subscribe({
       next: (r) => {
         if (!this.sesionDocenteVigente(token, version, this.versionConsultaHorarios)) return;
         this.cargandoHorariosDocente = false;
@@ -879,7 +922,7 @@ ipServidor: string =
     this.http.post<RespuestaAlumnos>(
       this.urlRegistro(), { accion: 'misAlumnosRelacionadosDocente' },
       { headers: this.encabezados(token) }
-    ).subscribe({
+    ).pipe(timeout(20000)).subscribe({
       next: (r) => {
         if (!this.sesionDocenteVigente(token, version, this.versionConsultaAlumnos)) return;
         this.cargandoAlumnosRelacionados = false;
@@ -890,6 +933,7 @@ ipServidor: string =
             semestre_actual: Number(a.semestre_actual)
           }));
           this.totalAlumnosRelacionados = this.alumnosRelacionados.length;
+          if(this.calificacionForm.id_grupo && !this.alumnosCalificables.some(a=>a.n_control===this.calificacionForm.n_control)){this.calificacionForm.n_control=this.alumnosCalificables[0]?.n_control||'';this.calificacionForm.calificacion=null;}
         } else {
           this.errorAlumnosRelacionados = r.mensaje ||
             'No se pudieron consultar los alumnos relacionados';
@@ -919,7 +963,7 @@ ipServidor: string =
     this.http.post<RespuestaCalificaciones>(this.urlRegistro(),
       { accion: 'misCalificacionesDocente' },
       { headers: this.encabezados(token) }
-    ).subscribe({
+    ).pipe(timeout(20000)).subscribe({
       next: r => {
         if (!this.sesionDocenteVigente(token, version, this.versionCalificaciones)) return;
         this.cargandoCalificaciones = false;
@@ -942,7 +986,7 @@ ipServidor: string =
 
   guardarCalificacionDocente(): void {
     if (this.guardandoCalificacion || !this.sesionIniciada || this.rolActual !== 'docente') return;
-    const f = this.calificacionForm;
+    const f = {...this.calificacionForm};
     if (!this.calificacionLista) {
       this.errorCalificacion = 'Revisa grupo, alumno y nota. Solo se permite capturar en el periodo lectivo activo.';
       return;
@@ -966,7 +1010,7 @@ ipServidor: string =
       this.urlRegistro(),
       { accion: 'registrarCalificacionDocente', ...f, tipo_calificacion: this.tipoCursoAutomatico, periodo: this.periodoAcademicoActual(), calificacion: Number(f.calificacion) },
       { headers: this.encabezados(token) }
-    ).subscribe({
+    ).pipe(timeout(20000)).subscribe({
       next: r => {
         if (!this.sesionIniciada || this.rolActual !== 'docente' || this.obtenerToken() !== token) return;
         this.guardandoCalificacion = false;
@@ -976,6 +1020,8 @@ ipServidor: string =
           this.calificacionForm.n_control = '';
           this.calificacionForm.calificacion = null;
           this.alumnosRelacionados = this.alumnosRelacionados.map(a => a.n_control === alumno.n_control && (a.id_materia === alumno.id_materia || baja) ? {...a, puede_calificar: false, motivo_captura: 'Calificación final registrada.'} : a);
+          this.calificacionForm.n_control = this.alumnosCalificables[0]?.n_control || '';
+          this.mensajeCalificacion += this.calificacionForm.n_control ? ' · Siguiente alumno seleccionado.' : ' · No quedan alumnos pendientes en este grupo.';
           this.cargarMisCalificacionesDocente();
           this.cargarMisAlumnosRelacionados();
         } else this.errorCalificacion = r.mensaje || 'No fue posible guardar la calificación';
@@ -984,7 +1030,7 @@ ipServidor: string =
       error: e => {
         if (!this.sesionIniciada || this.rolActual !== 'docente' || this.obtenerToken() !== token) return;
         this.guardandoCalificacion = false;
-        this.errorCalificacion = e.error?.mensaje || 'No se pudo registrar la calificación';
+        this.errorCalificacion = e?.name === 'TimeoutError' ? 'No se confirmó el guardado. Actualiza el historial antes de volver a intentarlo.' : (e.error?.mensaje || 'No se pudo registrar la calificación');
         this.cdr.detectChanges();
       }
     });
@@ -1010,6 +1056,7 @@ ipServidor: string =
   }
 
   private limpiarDatosDocente(): void {
+    ++this.versionAsistencia;this.listaAsistencia=[];this.ofertaAsistencia='';this.cargandoAsistencia=false;this.guardandoAsistencia=false;this.mensajeAsistencia='';this.errorAsistencia='';
     this.versionConsultaGrupos++;
     this.versionConsultaHorarios++;
     this.versionConsultaAlumnos++;

@@ -41,7 +41,8 @@ export class GestionAlumnosPage implements OnInit {
   constructor(private http: HttpClient, private router:Router, private cdr: ChangeDetectorRef, private destroyRef: DestroyRef) {}
   private refrescar(): void { this.cdr.markForCheck(); queueMicrotask(() => { if (!this.destroyRef.destroyed) this.cdr.detectChanges(); }); }
   ngOnInit():void { this.cargar(); }
-  ionViewWillEnter():void { this.cargar(); }
+  private primeraEntrada = true;
+  ionViewWillEnter(): void { if(this.primeraEntrada){this.primeraEntrada=false;return;} this.cargar(); }
   private url():string { const s=sessionStorage.getItem('ambar_servidor') || (Capacitor.getPlatform()==='android'?'10.0.2.2':'localhost');return `http://${s.trim()}/api_ionic/registro.php`; }
   private headers():HttpHeaders {let t='';try{t=JSON.parse(sessionStorage.getItem('ambar_sesion')||'{}').token||'';}catch{}return new HttpHeaders({Authorization:`Bearer ${t}`});}
   private aviso(error:any):string {
@@ -67,13 +68,15 @@ export class GestionAlumnosPage implements OnInit {
       error:e=> { if(actual !== this.consulta)return; this.cargando=false; this.error=this.aviso(e); this.refrescar(); }
     });
   }
+  private consultaReticulas=0;
   cargarReticulas():void {
+    const version=++this.consultaReticulas;const carrera=Number(this.form.fk_carrera);
     this.form.fk_reticula=0;this.reticulas=[];
     if(!this.form.fk_carrera)return;
     this.http.post<any>(this.url(),{accion:'listarReticulas',fk_carrera:Number(this.form.fk_carrera)})
       .pipe(timeout(12000)).subscribe({
-        next:r=>{this.reticulas=Array.isArray(r?.reticulas)?r.reticulas:[];if(this.reticulas.length===1)this.form.fk_reticula=this.reticulas[0].id_reticula;this.refrescar();},
-        error:e=>{this.error=this.aviso(e);this.refrescar();}
+        next:r=>{if(version!==this.consultaReticulas||carrera!==Number(this.form.fk_carrera))return;this.reticulas=Array.isArray(r?.reticulas)?r.reticulas:[];if(this.reticulas.length===1)this.form.fk_reticula=this.reticulas[0].id_reticula;this.refrescar();},
+        error:e=>{if(version!==this.consultaReticulas||carrera!==Number(this.form.fk_carrera))return;this.error=this.aviso(e);this.refrescar();}
       });
   }
   // Restricciones visuales orientativas; PHP revalida todo al guardar.

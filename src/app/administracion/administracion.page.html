@@ -11,7 +11,7 @@
 <ion-button *ngIf="enlaceAlta" fill="outline" [routerLink]="enlaceAlta">Registrar nuevo</ion-button></div>
 <p class="message-box error" *ngIf="error" role="alert">{{error}}</p><p class="message-box" *ngIf="mensaje" role="status">{{mensaje}}</p>
 <p class="empty-msg" *ngIf="cargando">Consultando registros…</p>
-<div class="busqueda-catalogo"><ion-item><ion-input label="Buscar en todos los registros" labelPlacement="floating" [(ngModel)]="filtro" (keyup.enter)="buscarCatalogo()" type="search"></ion-input></ion-item><ion-button fill="outline" (click)="buscarCatalogo()" [disabled]="cargando">Buscar</ion-button></div>
+<div class="busqueda-catalogo"><ion-item><ion-input label="Buscar en todos los registros" labelPlacement="floating" [(ngModel)]="filtro" (ngModelChange)="programarBusqueda()" [disabled]="!!actual" (keyup.enter)="buscarCatalogo()" type="search"></ion-input></ion-item><ion-button fill="outline" (click)="buscarCatalogo()" [disabled]="cargando || !!actual">Buscar</ion-button></div>
 <p class="muted">{{totalRegistros}} registros encontrados. Página {{pagina+1}} de {{paginaMax}} (hasta 50 registros por página). Los datos sensibles no se muestran.</p>
 <div *ngIf="!cargando && !actual" class="lista-admin">
 <div class="registro-admin" *ngFor="let r of visibles"><div><b>{{r[clave]}}</b><p>{{resumen(r)}}</p></div><ion-button size="small" fill="outline" (click)="editar(r)">Editar</ion-button></div>
