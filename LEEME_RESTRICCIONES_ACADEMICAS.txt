@@ -1,0 +1,9 @@
+TecPlus - revisión de restricciones académicas
+- Calificaciones finales enteras de 0 a 100. 0 a 69: NA (No acreditada); 70 a 100: Acreditada.
+- La nota numérica se conserva en MySQL. El estado se calcula, no requiere una columna nueva.
+- Estado visible en captura, historial docente, calificaciones del alumno y Kárdex; resumen administrativo actualizado.
+- Calificaciones vacías o inválidas no cuentan como intentos reprobados en la vista ni habilitan nuevos intentos desde el servidor.
+- Una corrección que cambia el estado de acreditación de un intento con intentos posteriores se bloquea para revisión.
+- Se conserva el modelo de ordinario, repite y especial, así como prerrequisitos y cupos existentes.
+- Pruebas aisladas PHP y TypeScript de límites y créditos, sintaxis PHP y transpilación TS. No se probó con MySQL real ni compilación completa Angular/iOS.
+- Respaldar antes de reemplazar ambas carpetas. Conservar .git y tecplus_privado; no reimportar SQL. Recompilar el frontend y generar IPA nuevo.

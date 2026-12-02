@@ -1,3 +1,4 @@
+import { estadoNotaFinal } from './kardex.utils';
 import { construirAgendaSemanal, DiaDeAgenda, HorarioReferencia } from './horario.utils';
 
 /** Datos devueltos por el servidor y autorizados por la sesión del alumno. */
@@ -61,7 +62,7 @@ export function construirDetalleCalificaciones(
 ): { calificados: DetalleMateriaCalificada[]; sinNota: MateriaReferenciaSinNota[] } {
   const mapa = new Map<string, NotaConGrupo[]>();
   for (const nota of notas) {
-    if (!nota || !Number.isInteger(Number(nota.id_materia))) continue;
+    if (!nota || !Number.isInteger(Number(nota.id_materia)) || ['Sin calificación','Calificación inválida'].includes(estadoNotaFinal(nota.calificacion))) continue;
     const idGrupo = String(nota.id_grupo ?? '');
     const clave = `${Number(nota.id_materia)}:${idGrupo}`;
     if (!mapa.has(clave)) mapa.set(clave, []);
@@ -86,7 +87,7 @@ export function construirDetalleCalificaciones(
   });
   calificados.sort((a,b)=> b.historial[0].id_kardex - a.historial[0].id_kardex);
 
-  const materiasConNota = new Set(notas.map(n => Number(n.id_materia)));
+  const materiasConNota = new Set([...mapa.values()].flat().map(n => Number(n.id_materia)));
   const sinNota = plan.filter(m => Number(m.semestre) === Number(semestreActual) &&
     !materiasConNota.has(Number(m.id_materia))).map(m => ({
       id_materia: Number(m.id_materia), nombre: m.nombre_materia,

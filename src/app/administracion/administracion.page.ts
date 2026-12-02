@@ -1,3 +1,4 @@
+import { estadoNotaFinal } from '../academico/kardex.utils';
 import { ActivatedRoute } from '@angular/router';
 import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, ElementRef, ViewChild } from '@angular/core';
@@ -311,7 +312,7 @@ export class AdministracionPage implements OnInit {
     if(this.tabla==='edificios')return String(r['nombre_edificio']||'Edificio')+' · '+Number(r['poblacion']||0)+' personas';
     if(this.tabla==='usuarios')return String(r['correo']||'')+' · '+String(r['rol']||'');
     if(this.tabla==='reticula_materia')return 'Plan '+String(r['fk_reticula'])+' · Materia '+String(r['fk_materia']);
-    if(this.tabla==='kardex')return 'Alumno '+String(r['fk_alumno'])+' · '+String(r['calificacion'])+' puntos';
+    if(this.tabla==='kardex')return 'Alumno '+String(r['fk_alumno'])+' · '+String(r['calificacion'])+' puntos · '+estadoNotaFinal(r['calificacion']);
     if(this.tabla==='datos_contacto')return 'Alumno '+String(r['fk_alumno'])+' · '+String(r['correo_personal']||'');
     if(this.tabla==='datos_profesor')return 'Docente '+String(r['fk_docente'])+' · '+String(r['correo_personal']||'');
     if(this.tabla==='horarios')return String(r['dia_semana'])+' · '+String(r['hora_inicio'])+' a '+String(r['hora_fin']);

@@ -1,9 +1,15 @@
 /**
  * Vista local del Kárdex. No representa un acta oficial ni inventa inscripciones.
- * Conserva la estructura MySQL tal como está. El mínimo de referencia se define
- * solo para la vista del prototipo, no como regla institucional.
+ * Conserva la estructura MySQL. Aplica el mínimo de 70 definido para TecPlus.
  */
 export const MINIMO_APROBATORIO_REFERENCIA = 70;
+
+export function estadoNotaFinal(valor: unknown): string {
+  if (valor === null || valor === undefined || (typeof valor !== 'number' && typeof valor !== 'string') || String(valor).trim() === '') return 'Sin calificación';
+  const n = Number(valor);
+  if (!Number.isInteger(n) || n < 0 || n > 100) return 'Calificación inválida';
+  return n >= MINIMO_APROBATORIO_REFERENCIA ? 'Acreditada' : 'NA — No acreditada';
+}
 
 export interface MateriaDePlan {
   id_materia: number;
@@ -72,7 +78,7 @@ export function construirVistaKardex(
   for (const r of registros) {
     const materia = numeroEnteroPositivo(r.id_materia);
     const nota = Number(r.calificacion);
-    if (materia === null || !Number.isFinite(nota) || nota < 0 || nota > 100) continue;
+    if (materia === null || ['Sin calificación', 'Calificación inválida'].includes(estadoNotaFinal(r.calificacion))) continue;
     const anteriores = porMateria.get(materia) ?? [];
     anteriores.push({ ...r, calificacion: nota });
     porMateria.set(materia, anteriores);

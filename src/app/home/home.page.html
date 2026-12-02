@@ -193,6 +193,7 @@
             <label>Tipo de curso (automático)<input readonly [value]="tipoCursoAutomatico || 'Selecciona un alumno'" /></label>
             <label>Calificación final de la materia (0–100) *<input type="number" min="0" max="100" step="1" [disabled]="!tipoCursoAutomatico || guardandoCalificacion" [(ngModel)]="calificacionForm.calificacion" /></label>
           </div>
+          <p class="student-detail-note" *ngIf="calificacionForm.calificacion !== null" [class.nota-na]="estadoNotaFinal(calificacionForm.calificacion) === 'NA — No acreditada'">Resultado: {{estadoNotaFinal(calificacionForm.calificacion)}}</p>
           <div class="page-actions">
             <ion-button class="grade-submit" [disabled]="!calificacionLista" (click)="guardarCalificacionDocente()">{{guardandoCalificacion ? 'Guardando…' : 'Guardar calificación final'}}</ion-button>
           </div>
@@ -232,7 +233,7 @@
               </select>
             </label>
           </div>
-          <div class="portal-table-frame" *ngIf="calificacionesDocenteFiltradas.length"><table class="portal-table mobile-records"><thead><tr><th>Alumno</th><th>Asignatura</th><th>Periodo</th><th>Tipo</th><th>Calificación</th><th>Corrección</th></tr></thead><tbody><tr *ngFor="let c of calificacionesDocenteFiltradas"><td data-label="Alumno"><b>{{ c.nombre_alumno }}</b><small>{{ c.n_control }}</small></td><td data-label="Asignatura">{{ c.nombre_materia }}</td><td data-label="Periodo">{{ c.periodo }}</td><td data-label="Tipo">{{ c.tipo_calificacion }}</td><td data-label="Calificación"><b>{{ c.calificacion | number:'1.0-2' }}</b></td><td data-label="Corrección"><button type="button" (click)="solicitarCorreccion('FINAL',c.id_kardex)">Solicitar</button></td></tr></tbody></table></div>
+          <div class="portal-table-frame" *ngIf="calificacionesDocenteFiltradas.length"><table class="portal-table mobile-records"><thead><tr><th>Alumno</th><th>Asignatura</th><th>Periodo</th><th>Tipo</th><th>Calificación</th><th>Corrección</th></tr></thead><tbody><tr *ngFor="let c of calificacionesDocenteFiltradas"><td data-label="Alumno"><b>{{ c.nombre_alumno }}</b><small>{{ c.n_control }}</small></td><td data-label="Asignatura">{{ c.nombre_materia }}</td><td data-label="Periodo">{{ c.periodo }}</td><td data-label="Tipo">{{ c.tipo_calificacion }}</td><td data-label="Calificación"><b>{{ c.calificacion | number:'1.0-2' }}</b><small [class.nota-na]="estadoNotaFinal(c.calificacion) === 'NA — No acreditada'">{{estadoNotaFinal(c.calificacion)}}</small></td><td data-label="Corrección"><button type="button" (click)="solicitarCorreccion('FINAL',c.id_kardex)">Solicitar</button></td></tr></tbody></table></div>
         </section>
       </ng-container>
 
@@ -308,13 +309,13 @@
                     <p *ngIf="materia.calificacion !== null" class="tile-note"><b>Nota:</b> {{ materia.calificacion | number:'1.0-2' }}</p>
                     <p *ngIf="materia.calificacion === null" class="tile-note">{{materia.estado==='sin_historial'?'Historial pendiente':materia.estado==='semestre'?'Sin nota final':'Por cursar'}}</p>
                     <p><b>Créditos:</b> {{ materia.creditos }}</p>
-                    <small class="course-status">{{ materia.estado === 'aprobada' ? 'Aprobada' : materia.estado === 'reprobada' ? 'Reprobada' : materia.estado === 'semestre' ? 'Semestre actual*' : materia.estado === 'sin_historial' ? 'Pendiente de validar' : 'Materia futura' }}</small>
+                    <small class="course-status">{{ materia.estado === 'aprobada' ? 'Acreditada' : materia.estado === 'reprobada' ? 'NA — No acreditada' : materia.estado === 'semestre' ? 'Semestre actual*' : materia.estado === 'sin_historial' ? 'Pendiente de validar' : 'Materia futura' }}</small>
                     <small *ngIf="materia.periodo" class="course-period">{{ materia.periodo }}</small>
                   </article>
                 </section>
               </div>
             </div>
-            <p class="student-detail-note">*El color del semestre actual es orientativo. El periodo y la inscripción dependen del registro académico. Se utiliza un mínimo de 70 únicamente para esta visualización del prototipo; el promedio es simple, por materia con nota, y no es oficial. Los colores de optativas e invalidadas de la plataforma real no se muestran porque nuestro SQL no tiene esos datos.</p>
+            <p class="student-detail-note">*El color del semestre actual es orientativo. El periodo y la inscripción dependen del registro académico. La calificación mínima para acreditar es 70; el promedio es simple, por materia con nota, y no es oficial. Los colores de optativas e invalidadas de la plataforma real no se muestran porque nuestro SQL no tiene esos datos.</p>
           </section>
 
           <!-- Calificaciones: acordeones por materia como el portal estudiantil de referencia. -->
@@ -334,7 +335,7 @@
               <details class="grade-course" *ngFor="let materia of materiasCalificadasAlumno; let i = index" [attr.open]="i === 0 ? '' : null">
                 <summary>
                   <div class="grade-course-name"><span class="grade-course-index">{{ (i + 1).toString().padStart(2, '0') }}</span><div><strong>{{ materia.nombre }}</strong><small>Grupo {{ materia.grupo }} · {{ materia.periodo }} · {{ materia.tipo }}</small></div></div>
-                  <div class="grade-course-trailing"><span class="grade-final-pill" [class.grade-low]="materia.ultimaNota < 70">Final: {{ materia.ultimaNota | number:'1.0-2' }}</span><span class="grade-chevron" aria-hidden="true">⌄</span></div>
+                  <div class="grade-course-trailing"><span class="grade-final-pill" [class.grade-low]="materia.ultimaNota < 70">Final: {{ materia.ultimaNota | number:'1.0-2' }} · {{estadoNotaFinal(materia.ultimaNota)}}</span><span class="grade-chevron" aria-hidden="true">⌄</span></div>
                 </summary>
                 <div class="grade-content">
                   <h3>Datos generales</h3>
@@ -362,11 +363,11 @@
                   <p class="grade-muted" *ngIf="!materia.tieneHorario">No hay horarios registrados para este grupo en la base actual.</p>
 
                   <h3>Calificación final</h3>
-                  <div class="grade-assessments"><div class="grade-final-cell"><span>FINAL</span><strong>{{materia.ultimaNota | number:'1.0-2'}}</strong><small>{{materia.tipo}}</small></div></div>
+                  <div class="grade-assessments"><div class="grade-final-cell"><span>FINAL</span><strong>{{materia.ultimaNota | number:'1.0-2'}}</strong><small>{{materia.tipo}}</small><small [class.nota-na]="materia.ultimaNota < 70">{{estadoNotaFinal(materia.ultimaNota)}}</small></div></div>
                   <h3 *ngIf="materia.historial.length > 1">Historial de oportunidades</h3>
                   <div *ngIf="materia.historial.length > 1" class="portal-table-frame">
                     <table class="portal-table grade-history mobile-records"><thead><tr><th>Periodo</th><th>Tipo</th><th>Calificación</th><th>Fecha</th></tr></thead>
-                      <tbody><tr *ngFor="let nota of materia.historial"><td data-label="Periodo">{{ nota.periodo }}</td><td data-label="Tipo">{{ nota.tipo_calificacion }}</td><td data-label="Calificación"><strong>{{ nota.calificacion | number:'1.0-2' }}</strong></td><td data-label="Fecha">{{ nota.fecha_registro }}</td></tr></tbody>
+                      <tbody><tr *ngFor="let nota of materia.historial"><td data-label="Periodo">{{ nota.periodo }}</td><td data-label="Tipo">{{ nota.tipo_calificacion }}</td><td data-label="Calificación"><strong>{{ nota.calificacion | number:'1.0-2' }}</strong><small [class.nota-na]="estadoNotaFinal(nota.calificacion) === 'NA — No acreditada'">{{estadoNotaFinal(nota.calificacion)}}</small></td><td data-label="Fecha">{{ nota.fecha_registro }}</td></tr></tbody>
                     </table>
                   </div>
                 </div>

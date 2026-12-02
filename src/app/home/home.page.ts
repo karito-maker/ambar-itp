@@ -12,7 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { Capacitor } from '@capacitor/core';
 import { timeout } from 'rxjs';
-import { construirVistaKardex, VistaDeKardex } from '../academico/kardex.utils';
+import { construirVistaKardex, VistaDeKardex, estadoNotaFinal } from '../academico/kardex.utils';
 import { construirAgendaSemanal, elegirHorarioEstudiantil, DiaDeAgenda, HorarioReferencia } from '../academico/horario.utils';
 import { construirCalendarioSemanal, construirDetalleCalificaciones, CalendarioSemanalVisual, DetalleMateriaCalificada, MateriaReferenciaSinNota } from '../academico/vistas-estudiante.utils';
 
@@ -429,6 +429,8 @@ ipServidor: string =
 
   get pendientesGrupoDocente(): number { return this.alumnosCalificables.length; }
 
+  estadoNotaFinal = estadoNotaFinal;
+
   get calificacionLista(): boolean {
     const f = this.calificacionForm;
     const nota = Number(f.calificacion);
@@ -439,7 +441,7 @@ ipServidor: string =
       this.alumnosCalificables.some(a => a.n_control === f.n_control) &&
       /^[\p{L}0-9][\p{L}0-9 ./-]{2,39}$/u.test(periodo) &&
       ['ORDINARIO', 'REPITE', 'ESPECIAL'].includes(this.tipoCursoAutomatico) &&
-      f.calificacion !== null && Number.isFinite(nota) &&
+      f.calificacion !== null && f.calificacion !== undefined && String(f.calificacion).trim() !== '' && Number.isFinite(nota) &&
       Number.isInteger(nota) && nota >= 0 && nota <= 100;
   }
 
@@ -998,7 +1000,7 @@ ipServidor: string =
       return;
     }
     const confirmado = window.confirm(
-      `¿Registrar la calificación final ${f.calificacion} de ${alumno.nombre_alumno} en ${grupo.nombre_materia} (${this.periodoAcademicoActual()})?\n\nEste registro se guardará en el Kárdex de prueba y no sustituye un acta oficial.`
+      `¿Registrar la calificación final ${f.calificacion} (${this.estadoNotaFinal(f.calificacion)}) de ${alumno.nombre_alumno} en ${grupo.nombre_materia} (${this.periodoAcademicoActual()})?\n\nEste registro se guardará en el Kárdex de prueba y no sustituye un acta oficial.`
     );
     if (!confirmado) return;
     const token = this.obtenerToken();
