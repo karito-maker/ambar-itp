@@ -74,7 +74,7 @@ export class AdministracionPage implements OnInit {
       next:r=>{
         this.altaDocenteGuardando=false;
         if(r?.status==='success'){
-          this.altaDocenteMensaje=(r.mensaje||'Docente guardado en MySQL.')+
+          this.altaDocenteMensaje=(r.mensaje||'Docente registrado.')+
             (r.id_docente?' Número de docente: '+r.id_docente+'.':'');
           this.altaDocente={nombre:'',segundo_nombre:'',apellido_paterno:'',apellido_materno:'',
             correo:'',contrasena:'',correo_contacto:'',telefono:'',tipo_docente:'BASE',fk_area:0};
@@ -210,7 +210,7 @@ export class AdministracionPage implements OnInit {
   private url():string{const s=sessionStorage.getItem('ambar_servidor')||(Capacitor.getPlatform()==='android'?'10.0.2.2':'localhost');return `http://${s.trim()}/api_ionic/registro.php`;}
   private headers():HttpHeaders{let t='';try{t=JSON.parse(sessionStorage.getItem('ambar_sesion')||'{}').token||'';}catch{}return new HttpHeaders({Authorization:`Bearer ${t}`});}
   private refresh():void{this.cdr.detectChanges();}
-  private fallo(e:any):string{return e?.name==='TimeoutError'?'El servidor no respondió. Revisa Apache y MySQL.':e?.error?.mensaje||'No fue posible completar la operación.';}
+  private fallo(e:any):string{return e?.name==='TimeoutError'?'El servidor no respondió. Intenta nuevamente.':e?.error?.mensaje||'No fue posible completar la operación.';}
   get visibles():Record<string,any>[] {
     // La búsqueda se hace en MySQL, no solo en la página visible.
     return this.registros;
@@ -257,7 +257,7 @@ export class AdministracionPage implements OnInit {
     id_grupo:'Clave de grupo',id_salon:'Clave de salón',
     fk_docente:'Persona docente',fk_materia:'Materia',fk_reticula:'Plan de estudios',
     fk_carrera:'Carrera',fk_area:'Área académica',fk_edificio:'Edificio',fk_salon:'Salón',
-    fk_grupo:'Grupo',fk_prerrequisito:'Materia que debe aprobarse primero',
+    fk_grupo:'Grupo de referencia',fk_horario:'Horario de referencia',dias_semana:'Combinación de días',fk_catalogo_horario:'Plantilla de horario',fk_prerrequisito:'Materia que debe aprobarse primero',
     calificacion:'Calificación final',tipo_calificacion:'Tipo de evaluación',periodo:'Periodo escolar',fecha_registro:'Fecha de registro',
     dia_semana:'Día de la semana',hora_inicio:'Hora de inicio',hora_fin:'Hora de término',
     semestre:'Semestre',semestre_actual:'Semestre actual',creditos:'Créditos',
@@ -308,6 +308,7 @@ export class AdministracionPage implements OnInit {
     if(t==='activo')return 'Activo';if(t==='inactivo')return 'Inactivo';
     return valor.charAt(0).toUpperCase()+valor.slice(1).replaceAll('_',' ');
   }
+  nombreReferencia(campo:string,valor:any):string{return valor==null||valor===''?'Sin referencia única':this.referencias[campo]?.find(r=>String(r.valor)===String(valor))?.etiqueta||String(valor);}
   resumen(r:Record<string,any>):string{
     if(this.tabla==='edificios')return String(r['nombre_edificio']||'Edificio')+' · '+Number(r['poblacion']||0)+' personas';
     if(this.tabla==='usuarios')return String(r['correo']||'')+' · '+String(r['rol']||'');
@@ -315,6 +316,8 @@ export class AdministracionPage implements OnInit {
     if(this.tabla==='kardex')return 'Alumno '+String(r['fk_alumno'])+' · '+String(r['calificacion'])+' puntos · '+estadoNotaFinal(r['calificacion']);
     if(this.tabla==='datos_contacto')return 'Alumno '+String(r['fk_alumno'])+' · '+String(r['correo_personal']||'');
     if(this.tabla==='datos_profesor')return 'Docente '+String(r['fk_docente'])+' · '+String(r['correo_personal']||'');
+    if(this.tabla==='contratos')return [this.nombreReferencia('fk_docente',r['fk_docente']),this.nombreReferencia('fk_area',r['fk_area']),this.etiquetaOpcion('tipo_contrato',String(r['tipo_contrato']||'')),String(r['rol']||''),String(r['horas_contratadas']||0)+' h'].join(' · ');
+    if(this.tabla==='grupos')return [String(r['capacidad'])+' lugares',this.nombreReferencia('fk_materia',r['fk_materia']),this.nombreReferencia('fk_docente',r['fk_docente']),this.nombreReferencia('fk_salon',r['fk_salon'])].join(' · ');
     if(this.tabla==='horarios')return String(r['dia_semana'])+' · '+String(r['hora_inicio'])+' a '+String(r['hora_fin']);
     return ['nombre','nombres','apellido_paterno','nombre_materia','nombre_carrera','nombre_area','nombre_reticula','nombre_edificio','tipo_salon','tipo_contrato','estatus'].map(k=>r[k]).filter(v=>v!==null&&v!==undefined&&v!=='').slice(0,3).join(' · ') || String(r[this.clave]);
   }
@@ -359,7 +362,8 @@ export class AdministracionPage implements OnInit {
     for(const columna of this.editables){
       if(columna.nombre.startsWith('fk_') && this.actual[columna.nombre]!==null && this.actual[columna.nombre]!==undefined){
         const n=Number(this.actual[columna.nombre]);
-        if(Number.isInteger(n) && n>0)this.actual[columna.nombre]=n;
+        if(['fk_grupo','fk_alumno'].includes(columna.nombre))this.actual[columna.nombre]=String(this.actual[columna.nombre]);
+        else if(Number.isInteger(n) && n>0)this.actual[columna.nombre]=n;
       }
     }
     this.error='';this.mensaje='';this.mostrarFormulario();
@@ -390,12 +394,12 @@ export class AdministracionPage implements OnInit {
     if(this.guardando || !this.actual)return;
     this.error='';this.mensaje='';
     if(this.tabla==='contratos') {
-      if(this.nuevo && (!this.actual['fk_docente'] || !this.actual['tipo_contrato'] || !this.actual['rol'] || !this.actual['fecha_inicio'])) {
-        this.error='Selecciona la persona, el tipo de contratación, la responsabilidad y la fecha de inicio.';this.refresh();return;
+      if(this.nuevo && (!this.actual['fk_docente'] || !this.actual['fk_area'] || !this.actual['tipo_contrato'] || !this.actual['rol'] || !this.actual['fecha_inicio'])) {
+        this.error='Selecciona la persona, el área, el tipo de contratación, la responsabilidad y la fecha de inicio.';this.refresh();return;
       }
       const h=Number(this.actual['horas_contratadas']);
-      if(this.actual['horas_contratadas']!==undefined && (!Number.isFinite(h)||h<0||h>80)){
-        this.error='Las horas contratadas deben estar entre 0 y 80 por semana.';this.refresh();return;
+      if(this.actual['horas_contratadas']!==undefined && (!Number.isInteger(h)||h<1||h>80)){
+        this.error='Las horas contratadas deben estar entre 1 y 80 por semana.';this.refresh();return;
       }
       if(this.actual['fecha_inicio']&&this.actual['fecha_fin']&&this.actual['fecha_fin']<this.actual['fecha_inicio']){
         this.error='La fecha de término no puede ser anterior al inicio.';this.refresh();return;

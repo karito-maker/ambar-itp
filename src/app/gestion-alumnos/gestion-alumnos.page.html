@@ -3,7 +3,7 @@
 <main class="page-wrap">
 <div class="page-intro"><div><div class="kicker">CONTROL ESCOLAR</div><h1>Gestión de alumnos</h1><p>Registra estudiantes, consulta expedientes y revisa sus planes académicos. En primer semestre, si existen las seis materias con horarios compatibles y cupo, TecPlus asigna automáticamente el paquete de ingreso.</p></div><ion-button fill="outline" routerLink="/home">← Volver al panel</ion-button></div>
 <div class="page-cols">
-<section class="panel"><h2>Registrar alumno</h2><p class="muted">El primer y segundo nombre corresponden a los campos de MySQL. TecPlus vincula automáticamente la cuenta del alumno; el plan de estudios seleccionado se conserva como configuración académica.</p>
+<section class="panel"><h2>Registrar alumno</h2><p class="muted">TecPlus vincula automáticamente la cuenta del alumno; el plan de estudios seleccionado se conserva como configuración académica.</p>
 <form (ngSubmit)="guardar()" class="form-grid">
   <ion-item class="wide"><ion-input label="Número de control *" labelPlacement="floating" name="control" [ngModel]="form.n_control" (ngModelChange)="form.n_control = normalizarControl($event)" (ionInput)="limitarControl($event)" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" required></ion-input></ion-item>
   <ion-item><ion-input label="Contraseña del estudiante *" labelPlacement="floating" name="contrasena" type="password" autocomplete="new-password" [(ngModel)]="form.contrasena" minlength="8" maxlength="72" required></ion-input></ion-item>

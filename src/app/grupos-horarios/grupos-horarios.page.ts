@@ -36,8 +36,10 @@ export class GruposHorariosPage implements OnInit {
   carreraArea:Record<string,number>={};
   paqueteReinscripcion:any[]=[]; periodoReinscripcion=''; motivoReinscripcion='';
   grupos:any[]=[]; horarios:any[]=[]; materias:any[]=[]; docentes:any[]=[]; salones:any[]=[]; edificios:any[]=[];
-  esquemaListo=true; columnasFaltantes:string[]=[]; nuevoEdificio={nombre_edificio:'',ubicacion:''}; nuevoSalon={tipo_salon:'',piso:0,fk_edificio:0};
-  nuevo={id_grupo:'',capacidad:30};
+  esquemaListo=false; columnasFaltantes:string[]=[]; nuevoEdificio={nombre_edificio:'',ubicacion:''}; nuevoSalon={tipo_salon:'',piso:0,fk_edificio:0};
+  nuevo={id_grupo:'',capacidad:30,estatus:'activo',fk_materia:0,fk_docente:0,fk_salon:0,id_catalogo:0};
+  get horariosNuevoGrupo():any[]{const m=this.materias.find(x=>Number(x.id_materia)===Number(this.nuevo.fk_materia));return this.catalogoHorarios.filter(h=>Number(h.horas)===Number(m?.creditos));}
+  get nuevoGrupoValido():boolean{return this.esquemaListo && /^[A-Z0-9-]{1,10}$/.test(this.nuevo.id_grupo.trim().toUpperCase()) && this.capacidadValida && !!this.nuevo.fk_materia && !!this.nuevo.fk_docente && !!this.nuevo.fk_salon && this.horariosNuevoGrupo.some(h=>Number(h.id_catalogo)===Number(this.nuevo.id_catalogo));}
   cupoActual=30;
   oferta={id_grupo:'',fk_materia:0,fk_docente:0,fk_salon:0,reemplazar:false};
   semana:Dia[]=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(d=>({dia_semana:d,horas:0,hora_inicio:'08:00'}));
@@ -116,8 +118,8 @@ export class GruposHorariosPage implements OnInit {
     if(body?.message && e?.status!==0)return String(body.message);
     if(e?.name==='TimeoutError')return 'El servidor tardó demasiado en responder. Comprueba la operación en el catálogo antes de intentarla otra vez.';
     if(e?.status===401||e?.status===403)return 'Tu sesión venció o no tienes permisos de Administración. Vuelve a iniciar sesión.';
-    if(e?.status===0)return 'No se pudo conectar con PHP. Comprueba Apache, XAMPP y la dirección del servidor.';
-    if(e?.status===500)return 'Error interno de PHP (HTTP 500). Revisa el registro de errores de Apache/XAMPP; no se confirmó el guardado.';
+    if(e?.status===0)return 'No fue posible conectar con el servicio. Comprueba la conexión.';
+    if(e?.status===500)return 'No se confirmó el guardado. Consulta los registros antes de volver a intentarlo.';
     return `No se pudo completar la operación (HTTP ${e?.status ?? 'desconocido'}). No intentes guardarla nuevamente sin comprobar los datos.`;
   }
   private consultar(accion:string,alRecibir:(r:any)=>void,actual:number):void{
@@ -283,7 +285,7 @@ export class GruposHorariosPage implements OnInit {
             this.errorGrupoRecomendado='';
             this.textoGrupoRecomendado='Se propuso un grupo con la oferta cargada. La verificación automática del servidor tardó demasiado; revisa las materias antes de confirmar. PHP validará retícula, cupo y empalmes al inscribir.';
           }else{
-            this.errorGrupoRecomendado=this.errorMsg(e)+' Puedes elegir un grupo manualmente; PHP verificará todos los requisitos al guardar.';
+            this.errorGrupoRecomendado=this.errorMsg(e)+' Puedes elegir un grupo manualmente.';
           }
           this.refresh();
         }
@@ -529,6 +531,7 @@ export class GruposHorariosPage implements OnInit {
             if(accion==='eliminarCatalogoHorario'&&Number(data.id_catalogo)===Number(this.idCatalogo)){this.idCatalogo=0;this.limpiarHoras();}
           }else if(accion==='crearGrupoOrganizacion'){
             this.oferta.id_grupo=String(this.nuevo.id_grupo).trim().toUpperCase();
+            this.nuevo={id_grupo:'',capacidad:30,estatus:'activo',fk_materia:0,fk_docente:0,fk_salon:0,id_catalogo:0};
             this.actualizarOrganizacion();
           }else if(accion==='registrarEdificio'){
             this.nuevoEdificio={nombre_edificio:'',ubicacion:''};
@@ -564,7 +567,7 @@ export class GruposHorariosPage implements OnInit {
   }
   habilitarHorarios():void{
     if(this.esquemaListo)return;
-    if(!confirm('Antes de continuar, exporta un respaldo de la base ionic en phpMyAdmin. ¿Ya tienes el respaldo y autorizas agregar dos columnas a horarios SIN eliminar registros?'))return;
+    if(!confirm('¿Comprobar la disponibilidad de la programación académica?'))return;
     this.enviar('prepararEsquemaHorarios',{confirmacion:'HABILITAR-HORARIOS'});
   }
   crearEdificio():void{
@@ -585,7 +588,8 @@ export class GruposHorariosPage implements OnInit {
     const id=this.nuevo.id_grupo.trim().toUpperCase();
     if(!/^[A-Z0-9-]{1,10}$/.test(id)||!this.capacidadValida){this.error='Escribe una clave de hasta 10 caracteres y capacidad máxima de 30.';return;}
     if(this.grupos.some(g=>g.id_grupo===id)){this.error='La clave ya existe. Selecciona el grupo para agregar sus materias.';return;}
-    this.enviar('crearGrupoOrganizacion',{id_grupo:id,capacidad:this.nuevo.capacidad});
+    if(!this.nuevoGrupoValido){this.error='Completa materia, docente, salón y horario compatible.';return;}
+    this.enviar('crearGrupoOrganizacion',{...this.nuevo,id_grupo:id});
   }
   guardarCapacidad():void{
     const cupo=Number(this.cupoActual);if(!Number.isInteger(cupo)||cupo<1||cupo>30){this.error='La capacidad debe estar entre 1 y 30.';return;}
@@ -594,7 +598,7 @@ export class GruposHorariosPage implements OnInit {
   guardarSemana():void{
     this.ultimaOperacionIntentada='guardarMateriaGrupoSemana';
     this.error='';this.mensaje='';
-    if(!this.esquemaListo){this.error='Habilita primero los horarios multimateria con un respaldo de MySQL.';return;}
+    if(!this.esquemaListo){this.error='La programación académica no está disponible temporalmente.';return;}
     if(!this.oferta.id_grupo||!this.oferta.fk_materia||!this.oferta.fk_docente||!this.oferta.fk_salon){this.error='Selecciona grupo, materia, docente y salón.';return;}
     if(this.avisoEmpalmeSemana){this.error=this.avisoEmpalmeSemana;return;}
     if(this.horarioSinCambios){this.mensaje='Este horario ya está guardado; no hay cambios pendientes.';this.error='';this.refresh();return;}

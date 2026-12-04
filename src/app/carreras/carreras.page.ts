@@ -120,7 +120,7 @@ export class CarrerasPage {
         const mensaje = error?.name === 'TimeoutError' ? 'El servidor tardó demasiado. Comprueba el catálogo antes de repetir el registro.' : mensajeBackend ||
           (error.status === 401 || error.status === 403
             ? 'Sesión inválida o sin permisos. Vuelve a iniciar sesión.'
-            : 'No se pudo registrar la carrera. Revisa Apache, MySQL y la conexión al servidor.');
+            : 'No se pudo registrar la carrera. Comprueba la conexión e intenta nuevamente.');
         void this.mostrarAlerta(mensaje);
       }
     });

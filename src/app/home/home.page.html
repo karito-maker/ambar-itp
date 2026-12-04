@@ -297,7 +297,7 @@
               <span><i class="leyenda-sin-historial"></i>Historial anterior pendiente</span>
               <span><i class="leyenda-pendiente"></i>Materia futura / por cursar</span>
             </div>
-            <p *ngIf="materiasHistoricasPendientes" class="kardex-missing-history" role="note">Hay {{materiasHistoricasPendientes}} materias de semestres anteriores sin calificación en MySQL. Su historial debe revisarse con Control Escolar; estar en sexto semestre no significa automáticamente que estén aprobadas.</p>
+            <p *ngIf="materiasHistoricasPendientes" class="kardex-missing-history" role="note">Hay {{materiasHistoricasPendientes}} materias de semestres anteriores sin calificación registrada. Su historial debe revisarse con Control Escolar; estar en sexto semestre no significa automáticamente que estén aprobadas.</p>
             <p *ngIf="!vistaKardex.semestres.length" class="ui-state">Todavía no hay materias en la retícula asignada a tu expediente.</p>
             <div class="kardex-scroll" *ngIf="vistaKardex.semestres.length" tabindex="0" aria-label="Retícula por semestres, desplázate horizontalmente para ver los demás semestres">
               <div class="kardex-board">

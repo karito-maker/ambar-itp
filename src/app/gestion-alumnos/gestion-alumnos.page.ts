@@ -46,7 +46,7 @@ export class GestionAlumnosPage implements OnInit {
   private url():string { const s=sessionStorage.getItem('ambar_servidor') || (Capacitor.getPlatform()==='android'?'10.0.2.2':'localhost');return `http://${s.trim()}/api_ionic/registro.php`; }
   private headers():HttpHeaders {let t='';try{t=JSON.parse(sessionStorage.getItem('ambar_sesion')||'{}').token||'';}catch{}return new HttpHeaders({Authorization:`Bearer ${t}`});}
   private aviso(error:any):string {
-    if(error?.name === 'TimeoutError')return 'La consulta tardó demasiado; revisa Apache y MySQL.';
+    if(error?.name === 'TimeoutError')return 'La consulta tardó demasiado; intenta nuevamente.';
     if(error?.status === 401 || error?.status === 403)return 'Sesión caducada o sin permisos. Inicia sesión otra vez.';
     if(error?.status === 0)return 'No se pudo comunicar con el servidor PHP. Revisa XAMPP y la dirección del servidor.';
     return error?.error?.mensaje||'No se pudo conectar con el servidor.';

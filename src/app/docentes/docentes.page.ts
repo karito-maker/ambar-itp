@@ -9,7 +9,7 @@ import { timeout } from 'rxjs';
 import { IonHeader, IonToolbar, IonTitle, IonContent, IonButton, IonItem, IonInput, IonSelect, IonSelectOption } from '@ionic/angular';
 
 interface Area { id_area: number; nombre_area: string; nombre_edificio: string; }
-interface Docente { id_docente: number; nombres: string; apellido_paterno: string; apellido_materno: string; correo_contacto: string; telefono: string; correo_acceso: string; nombre_area: string; activo: number; }
+interface Docente { id_docente: number; nombres: string; apellido_paterno: string; apellido_materno: string; correo_contacto: string; telefono: string; correo_acceso: string; nombre_area: string; activo: number; contratos_vigentes?: {tipo_docente:string; rol:string; horas_contratadas:number; nombre_area:string}[]; grupos_asignados?: string[]; }
 
 @Component({
   selector: 'app-docentes', templateUrl: './docentes.page.html',
@@ -70,7 +70,7 @@ export class DocentesPage implements OnInit {
   }
 
   private fallo(e: any): string {
-    if (e?.name === 'TimeoutError') return 'La consulta tardó demasiado. Revisa Apache y MySQL e intenta Actualizar.';
+    if (e?.name === 'TimeoutError') return 'La consulta tardó demasiado. Intenta actualizar la consulta.';
     if (e?.status === 401 || e?.status === 403) return 'La sesión caducó o no tiene permisos. Cierra sesión y vuelve a iniciar.';
     if (e?.status === 0) return 'No se pudo comunicar con PHP. Revisa el campo Servidor y que Apache esté encendido.';
     return e?.error?.mensaje || 'No se pudo consultar el servidor.';

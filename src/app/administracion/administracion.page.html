@@ -30,7 +30,7 @@
   <strong>{{e.poblacion}} personas</strong>
 </div>
 <h3>Vincular carrera con área académica</h3>
-<p class="muted">Haz esta asignación una sola vez por carrera para que los nuevos alumnos se sumen automáticamente al edificio de su área. Al cambiar un alumno de carrera, el total se recalcula. No cambia las tablas de MySQL.</p>
+<p class="muted">Haz esta asignación una sola vez por carrera para que los nuevos alumnos se sumen automáticamente al edificio de su área. Al cambiar un alumno de carrera, el total se recalcula.</p>
 <div class="form-grid">
   <ion-item><ion-select label="Carrera" labelPlacement="floating" [(ngModel)]="carreraVincular" (ionChange)="cambiarCarreraVincular()" interface="alert"><ion-select-option [value]="0">Seleccionar carrera</ion-select-option><ion-select-option *ngFor="let c of carrerasPoblacion" [value]="c.id_carrera">{{c.nombre_carrera}}</ion-select-option></ion-select></ion-item>
   <ion-item><ion-select label="Área académica correspondiente" labelPlacement="floating" [(ngModel)]="areaVincular" interface="alert"><ion-select-option [value]="0">Sin asignar</ion-select-option><ion-select-option *ngFor="let a of areasPoblacion" [value]="a.id_area">{{a.nombre_area}}</ion-select-option></ion-select></ion-item>
@@ -42,7 +42,7 @@
 </section>
 <section class="panel" *ngIf="actual" #formularioEditor id="tecplus-formulario-registro"><div class="page-intro"><div><h2>{{tituloFormulario}}</h2><p *ngIf="!nuevo">Registro {{ identificador }} · Campos con * obligatorios</p></div><ion-button fill="outline" (click)="cancelar()">Cerrar</ion-button></div>
 <p class="muted" *ngIf="nuevo && tabla==='reticulas'">La retícula es el plan de estudios de una carrera. Selecciona la carrera, escribe el nombre del plan y su año de inicio. Puedes registrar distintas retículas para la misma carrera.</p>
-<div *ngIf="noEditables.length" class="readonly-fields"><div *ngFor="let c of noEditables" class="readonly-field"><span>{{etiquetaCampo(c)}}</span><strong>{{mostrarValorNoEditable(c)}}</strong></div></div>
+<p class="muted" *ngIf="tabla==='grupos' || tabla==='docentes' || tabla==='horarios'">Las referencias de grupo y horario se calculan a partir de las sesiones programadas. Cuando existen varias asignaciones, consulta Grupos y horarios para verlas todas.</p><div *ngIf="noEditables.length" class="readonly-fields"><div *ngFor="let c of noEditables" class="readonly-field"><span>{{etiquetaCampo(c)}}</span><strong>{{mostrarValorNoEditable(c)}}</strong></div></div>
 <p class="muted" *ngIf="tabla==='usuarios'">El correo y el perfil de la cuenta pueden revisarse aquí. Para cambiar su contraseña utiliza la sección de restablecimiento seguro al final de Administración.</p>
 <p class="muted" *ngIf="tabla==='kardex'">Cualquier modificación de una calificación requiere un motivo obligatorio y queda en el historial de auditoría. Los docentes deben solicitar autorización para modificar sus notas.</p>
 <form class="form-grid" (ngSubmit)="guardar()">

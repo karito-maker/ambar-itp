@@ -4,12 +4,12 @@
   <header class="org-heading">
     <div class="kicker">ORGANIZACIÓN ACADÉMICA</div>
     <h1>Grupos y horarios</h1>
-    <p>Un mismo grupo, como T1, puede cursar varias materias con docentes diferentes. Organiza los edificios y salones, crea el grupo, programa las clases en distintos días y consulta su horario completo.</p>
+    <p>Gestión de grupos, asignaciones académicas y espacios institucionales.</p>
     <nav class="org-top-links" aria-label="Secciones de organización">
       <button type="button" [class.active]="seccionActiva==='infraestructura'" (click)="irASeccion('infraestructura')">Edificios y salones</button>
       <button type="button" [class.active]="seccionActiva==='grupos'" (click)="irASeccion('grupos')">Grupos</button>
-      <button type="button" [class.active]="seccionActiva==='catalogo'" (click)="irASeccion('catalogo')">Catálogo de horarios</button>
-      <button type="button" [class.active]="seccionActiva==='programacion'" (click)="irASeccion('programacion')">Programar materias</button>
+      <button type="button" [class.active]="seccionActiva==='catalogo'" (click)="irASeccion('catalogo')">Horarios</button>
+      <button type="button" [class.active]="seccionActiva==='programacion'" (click)="irASeccion('programacion')">Asignación académica</button>
       <button type="button" [class.active]="seccionActiva==='horario'" (click)="irASeccion('horario')">Horario completo</button>
       <button type="button" [class.active]="seccionActiva==='inscripciones'" (click)="irASeccion('inscripciones')">Inscribir alumnos</button>
     </nav>
@@ -18,19 +18,13 @@
   <p *ngIf="mensaje" class="message-box" role="status">{{mensaje}}</p>
   <p *ngIf="error" class="message-box error" role="alert">{{error}}</p>
   <p *ngIf="cargando" class="muted org-center">Cargando los catálogos y horarios…</p>
-  <section class="panel org-card org-preparation" *ngIf="!esquemaListo">
-    <div class="org-step">CONFIGURACIÓN NECESARIA · UNA SOLA VEZ</div>
-    <h2>Habilitar materias y docentes por grupo</h2>
-    <p class="muted">Tu MySQL todavía necesita las columnas <b>horarios.fk_materia</b> y <b>horarios.fk_docente</b>. Puedes seguir consultando y creando edificios, salones y grupos. Para guardar varias materias en T1, Administración debe habilitarlas. Los horarios actuales se conservarán.</p>
-    <p class="org-alert">Antes de habilitarlo, exporta un respaldo de la base <b>ionic</b> en phpMyAdmin. Esta acción <strong>añade únicamente las columnas que falten</strong>; no borra horarios ni vuelve a importar tus 352 usuarios.</p>
-    <ion-button (click)="habilitarHorarios()" [disabled]="guardando">Habilitar horarios multimateria</ion-button>
-  </section>
+  <p class="message-box error" role="alert" *ngIf="!esquemaListo && !cargando && !error">La programación académica no está disponible temporalmente. Puedes consultar los registros existentes. Contacta al responsable del sistema.</p>
 
   <div id="infraestructura" class="org-section-label"><span>01</span><h2>Edificios y salones</h2></div>
   <div class="org-layout">
     <section class="panel org-card">
       <div class="org-step">INFRAESTRUCTURA</div><h3>Registrar edificio</h3>
-      <p class="muted">Da de alta el edificio donde se impartirán las clases. Si ya existe, no necesitas registrarlo otra vez.</p>
+      <p class="muted">Registra los datos del edificio.</p>
       <form (ngSubmit)="crearEdificio()">
         <ion-item><ion-input name="nombreEdificio" label="Nombre del edificio *" labelPlacement="floating" [(ngModel)]="nuevoEdificio.nombre_edificio" maxlength="100" required></ion-input></ion-item>
         <ion-item><ion-input name="ubicacionEdificio" label="Ubicación o referencia" labelPlacement="floating" [(ngModel)]="nuevoEdificio.ubicacion"></ion-input></ion-item>
@@ -61,20 +55,27 @@
   <div class="org-layout">
     <section class="panel org-card">
       <div class="org-step">NUEVO GRUPO</div><h3>Crear un grupo</h3>
-      <p class="muted">El grupo se crea una sola vez, por ejemplo T1. Después podrás agregar varias materias sin duplicar la clave.</p>
+      <p class="muted">Completa la asignación académica del grupo.</p>
       <form (ngSubmit)="crearGrupo()">
         <ion-item><ion-input name="nuevoId" label="Clave del grupo *" labelPlacement="floating" maxlength="10" placeholder="Ej. T1" [(ngModel)]="nuevo.id_grupo" required></ion-input></ion-item>
         <ion-item><ion-input name="nuevoCap" type="number" inputmode="numeric" min="1" max="30" label="Capacidad máxima (30) *" labelPlacement="floating" [(ngModel)]="nuevo.capacidad" (ionBlur)="normalizarCapacidad()" required></ion-input></ion-item>
-        <ion-button type="submit" expand="block" [disabled]="guardando || !capacidadValida">Crear grupo</ion-button>
+        <ion-item><ion-select name="nuevoEstatus" label="Estatus *" labelPlacement="floating" [(ngModel)]="nuevo.estatus" required><ion-select-option value="activo">Activo</ion-select-option><ion-select-option value="inactivo">Inactivo</ion-select-option></ion-select></ion-item>
+        <ion-item><ion-select name="nuevaMateria" label="Materia *" labelPlacement="floating" [(ngModel)]="nuevo.fk_materia" (ionChange)="nuevo.id_catalogo=0" required><ion-select-option *ngFor="let m of materias" [value]="m.id_materia">{{m.nombre_materia}} · {{m.creditos}} créditos</ion-select-option></ion-select></ion-item>
+        <ion-item><ion-select name="nuevoDocente" label="Docente *" labelPlacement="floating" [(ngModel)]="nuevo.fk_docente" required><ion-select-option *ngFor="let d of docentes" [value]="d.id_docente">{{d.nombres || d.nombre}} {{d.apellido_paterno}} {{d.apellido_materno}}</ion-select-option></ion-select></ion-item>
+        <ion-item><ion-select name="nuevoSalon" label="Salón *" labelPlacement="floating" [(ngModel)]="nuevo.fk_salon" required><ion-select-option *ngFor="let s of salones" [value]="s.id_salon">{{s.nombre_salon}} · {{s.nombre_edificio}}</ion-select-option></ion-select></ion-item>
+        <ion-item><ion-select name="nuevoHorario" label="Horario *" labelPlacement="floating" [(ngModel)]="nuevo.id_catalogo" required><ion-select-option *ngFor="let h of horariosNuevoGrupo" [value]="h.id_catalogo">{{etiquetaCatalogo(h)}}</ion-select-option></ion-select></ion-item>
+        <p class="muted" *ngIf="nuevo.fk_materia && !horariosNuevoGrupo.length">Crea primero un horario que coincida con los créditos de la materia.</p>
+        <ion-button type="submit" expand="block" [disabled]="guardando || !nuevoGrupoValido">Crear grupo</ion-button>
       </form>
     </section>
     <section class="panel org-card">
       <div class="org-step">SELECCIÓN Y EDICIÓN</div><h3>Seleccionar un grupo</h3>
-      <p class="muted">Elige el grupo al que agregarás materias, profesores y sesiones. La capacidad máxima seguirá siendo de 30 alumnos.</p>
+      <p class="muted">Consulta y actualiza la asignación del grupo.</p>
       <ion-item><ion-select name="grupo" label="Grupo *" labelPlacement="floating" [(ngModel)]="oferta.id_grupo" (ionChange)="seleccionarGrupo()"><ion-select-option *ngFor="let g of grupos" [value]="g.id_grupo">{{g.id_grupo}} · {{g.total_materias}} materias · máximo {{g.capacidad}}</ion-select-option></ion-select></ion-item>
       <div class="org-metric" *ngIf="grupoSeleccionado"><span><strong>{{grupoSeleccionado.total_materias}}</strong> materias</span><span><strong>{{grupoSeleccionado.total_sesiones}}</strong> sesiones</span><span><strong>{{grupoSeleccionado.capacidad}}</strong> lugares</span></div>
+      <div *ngIf="grupoSeleccionado" class="org-helper"><b>Estatus:</b> {{grupoSeleccionado.estatus}}<p *ngIf="grupoSeleccionado.nombre_materia">Materia principal: {{grupoSeleccionado.nombre_materia}} · {{grupoSeleccionado.nombre_docente}} · {{grupoSeleccionado.nombre_salon}} · {{grupoSeleccionado.horario_referencia}}</p><p *ngIf="!grupoSeleccionado.nombre_materia">Completa la asignación en Programar una materia.</p></div>
       <div class="org-edit-cap" *ngIf="grupoSeleccionado"><ion-item><ion-input name="editarCupo" type="number" min="1" max="30" label="Editar capacidad (máximo 30)" labelPlacement="floating" [(ngModel)]="cupoActual"></ion-input></ion-item><ion-button size="small" fill="outline" (click)="guardarCapacidad()" [disabled]="guardando">Guardar capacidad</ion-button></div>
-      <p *ngIf="!oferta.id_grupo" class="org-helper">Puedes crear un grupo a la izquierda o elegir uno que ya esté registrado.</p>
+      <p *ngIf="!oferta.id_grupo" class="org-helper">Selecciona un grupo para consultar sus datos.</p>
     </section>
   </div>
 
@@ -155,8 +156,8 @@
     <div class="table-scroll" *ngIf="horarioOrdenado.length"><table class="simple-table org-table"><thead><tr><th>Día</th><th>Horario</th><th>Materia</th><th>Docente</th><th>Aula</th></tr></thead><tbody><tr *ngFor="let h of horarioOrdenado"><td>{{h.dia_semana}}</td><td>{{h.hora_inicio}} – {{h.hora_fin}}</td><td>{{h.nombre_materia || 'Pendiente de vincular'}}</td><td>{{h.nombre_docente || 'Pendiente'}}</td><td>{{h.nombre_salon}} · {{h.nombre_edificio}}</td></tr></tbody></table></div>
     <p class="org-empty" *ngIf="!horarioOrdenado.length">{{oferta.id_grupo?'Este grupo todavía no tiene sesiones programadas. Puedes agregar materias en la sección anterior.':'Crea o selecciona un grupo en la sección 02.'}}</p>
     <div class="org-alert" *ngIf="esquemaListo && horariosSinVincular.length">
-      <strong>{{horariosSinVincular.length}} horario(s) antiguo(s) sin materia o docente.</strong>
-      <p>Se conservaron al habilitar las columnas. Selecciona arriba la materia y el docente correctos; después vincula cada sesión para aprovechar sus días, horas y salón sin eliminarlos.</p>
+      <strong>{{horariosSinVincular.length}} horario(s) pendiente(s) de asignación.</strong>
+      <p>Selecciona la materia y el docente correspondientes para completar la asignación.</p>
       <div class="org-legacy" *ngFor="let h of horariosSinVincular"><span>{{h.dia_semana}} · {{h.hora_inicio}}–{{h.hora_fin}} · {{h.nombre_salon}}</span><ion-button size="small" fill="outline" [disabled]="guardando||!oferta.fk_materia||!oferta.fk_docente" (click)="vincularSesion(h)">Vincular materia y docente</ion-button></div>
     </div>
   </section>
@@ -174,9 +175,9 @@
           <button type="button" *ngFor="let a of alumnosEncontrados" (click)="elegirAlumno(a)"><strong>{{a.n_control}}</strong> · {{a.nombres}} {{a.apellido_paterno}} {{a.apellido_materno}}<small>{{a.nombre_carrera}} · Semestre {{a.semestre_actual}}</small></button>
         </div>
         <p class="org-helper" *ngIf="inscripcion.n_control">Alumno seleccionado: <b>{{inscripcion.n_control}}</b></p>
-        <p class="org-helper" role="status" *ngIf="buscandoAlumnos">Buscando alumnos en MySQL…</p>
+        <p class="org-helper" role="status" *ngIf="buscandoAlumnos">Buscando alumnos…</p>
         <p class="org-helper" role="alert" *ngIf="errorBusquedaAlumno">No fue posible buscar alumnos: {{errorBusquedaAlumno}}</p>
-        <p class="org-helper" *ngIf="!inscripcion.n_control && busquedaAlumnoCompletada && !buscandoAlumnos && !errorBusquedaAlumno && !alumnosEncontrados.length">No hay coincidencias en MySQL. Comprueba el número de control.</p>
+        <p class="org-helper" *ngIf="!inscripcion.n_control && busquedaAlumnoCompletada && !buscandoAlumnos && !errorBusquedaAlumno && !alumnosEncontrados.length">No se encontraron alumnos. Comprueba el número de control.</p>
       </div>
       <div>
         <label class="org-label">2. Seleccionar grupo *</label>

@@ -91,7 +91,7 @@ export class MateriasPage implements OnInit {
     return new HttpHeaders({ Authorization: `Bearer ${t}` });
   }
   private fallo(e: any): string {
-    if (e?.name === 'TimeoutError') return 'La consulta tardó demasiado. Revisa Apache y MySQL e intenta Actualizar.';
+    if (e?.name === 'TimeoutError') return 'La consulta tardó demasiado. Intenta actualizar la consulta.';
     if (e?.status === 401 || e?.status === 403) return 'La sesión caducó o no tiene permisos. Cierra sesión y vuelve a iniciar.';
     if (e?.status === 0) return 'No se pudo comunicar con PHP. Revisa el campo Servidor y que Apache esté encendido.';
     return e?.error?.mensaje || 'No fue posible conectar con el servidor.';
