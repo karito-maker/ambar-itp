@@ -1,3 +1,4 @@
+import { recibirEtiquetasGrupos, nombreGrupoOriginal, nombresGruposOriginales } from '../shared/grupos-originales';
 import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -18,6 +19,8 @@ interface Docente { id_docente: number; nombres: string; apellido_paterno: strin
     IonContent, IonButton, IonItem, IonInput, IonSelect, IonSelectOption]
 })
 export class DocentesPage implements OnInit {
+  readonly nombreGrupoOriginal = nombreGrupoOriginal;
+  readonly nombresGruposOriginales = nombresGruposOriginales;
   areas: Area[] = [];
   docentes: Docente[] = [];
   busqueda = '';
@@ -84,7 +87,7 @@ export class DocentesPage implements OnInit {
 
     this.http.post<any>(this.url(), { accion: 'listarAreas' }, { headers: this.headers() })
       .pipe(timeout(12000)).subscribe({
-        next: r => {
+        next: r => {recibirEtiquetasGrupos(r);
           if (actual !== this.consulta) return;
           if (r?.status === 'success') this.areas = Array.isArray(r.areas) ? r.areas : [];
           else this.errorCarga = r?.mensaje || 'No se pudieron consultar áreas académicas.';
@@ -99,7 +102,7 @@ export class DocentesPage implements OnInit {
 
     this.http.post<any>(this.url(), { accion: 'listarDocentes' }, { headers: this.headers() })
       .pipe(timeout(12000)).subscribe({
-        next: r => {
+        next: r => {recibirEtiquetasGrupos(r);
           if (actual !== this.consulta) return;
           this.cargando = false;
           if (r?.status === 'success') this.docentes = Array.isArray(r.docentes) ? r.docentes : [];
@@ -140,7 +143,7 @@ export class DocentesPage implements OnInit {
     this.refrescar();
     this.http.post<any>(this.url(), { accion: 'registrarDocente', ...f, fk_area: Number(f.fk_area) }, { headers: this.headers() })
       .pipe(timeout(15000)).subscribe({
-        next: r => {
+        next: r => {recibirEtiquetasGrupos(r);
           this.guardando = false;
           if (r?.status === 'success') {
             this.mensaje = (r.mensaje || 'Docente registrado.') + (r.id_docente ? ' Número de docente: ' + r.id_docente + '.' : '');

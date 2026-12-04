@@ -1,3 +1,4 @@
+import { recibirEtiquetasGrupos, nombreGrupoOriginal, nombresGruposOriginales } from '../shared/grupos-originales';
 import { estadoNotaFinal } from '../academico/kardex.utils';
 import { ActivatedRoute } from '@angular/router';
 import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
@@ -13,6 +14,8 @@ interface Columna { nombre:string;tipo:string; obligatorio:boolean;editable:bool
 interface Referencia { valor:number|string; etiqueta:string; }
 @Component({selector:'app-administracion',standalone:true,templateUrl:'./administracion.page.html', styleUrls:['./administracion.page.scss'],imports: [SiteFooterComponent, CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]})
 export class AdministracionPage implements OnInit {
+  readonly nombreGrupoOriginal = nombreGrupoOriginal;
+  readonly nombresGruposOriginales = nombresGruposOriginales;
   tablas=[
     {valor:'alumnos',nombre:'Alumnos'},
     {valor:'areas',nombre:'Áreas académicas'},
@@ -39,7 +42,7 @@ export class AdministracionPage implements OnInit {
   docentesListadoError='';
   cargarDocentesDisponibles(): void {
     this.http.post<any>(this.url(),{accion:'listarDocentes'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{
+      next:r=>{recibirEtiquetasGrupos(r);
         if(r?.status==='success'){
           this.docentesDisponibles=Array.isArray(r.docentes)?r.docentes:[];
           this.docentesListadoError='';
@@ -71,7 +74,7 @@ export class AdministracionPage implements OnInit {
     this.altaDocenteGuardando=true;this.refresh();
     this.http.post<any>(this.url(),{accion:'registrarDocente',...d,fk_area:Number(d.fk_area)},
       {headers:this.headers()}).pipe(timeout(20000)).subscribe({
-      next:r=>{
+      next:r=>{recibirEtiquetasGrupos(r);
         this.altaDocenteGuardando=false;
         if(r?.status==='success'){
           this.altaDocenteMensaje=(r.mensaje||'Docente registrado.')+
@@ -93,7 +96,7 @@ export class AdministracionPage implements OnInit {
   opcionesAreaAlta: {id_area:number; nombre_area:string}[]=[];
   cargarAreasAlta():void {
     this.http.post<any>(this.url(),{accion:'listarAreas'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(r?.status==='success')this.opcionesAreaAlta=Array.isArray(r.areas)?r.areas:[];
+      next:r=>{recibirEtiquetasGrupos(r);if(r?.status==='success')this.opcionesAreaAlta=Array.isArray(r.areas)?r.areas:[];
         else this.altaDocenteError=r?.mensaje||'No se pudieron consultar las áreas académicas.';this.refresh();},
       error:e=>{this.altaDocenteError=this.fallo(e);this.refresh();}
     });
@@ -116,7 +119,6 @@ export class AdministracionPage implements OnInit {
   cargando=false;guardando=false;error='';mensaje=''; filtro='';
   cuentas:{id_usuario:number;correo:string;rol:string;activo:number}[]=[]; cuentaElegida=0; claveTemporal='';restableciendo=false;
   solicitudesClave:{id_solicitud:number;fk_usuario:number;correo:string;rol:string;solicitado:string}[]=[];
-  solicitudesNota:{id_solicitud:number;tipo:string;id_registro:number;docente:string;motivo:string;estado:string}[]=[];
   solicitudesCarga:{id_solicitud:number;fk_alumno:string;fk_grupo:string;periodo:string;nombre_materia:string}[]=[];
   guardandoExtras=false; mensajeExtras='';errorExtras='';
   // Población calculada a partir de los docentes y alumnos activos vinculados al edificio.
@@ -127,7 +129,7 @@ export class AdministracionPage implements OnInit {
   carreraVincular=0;areaVincular=0;guardandoPoblacion=false;errorPoblacion='';mensajePoblacion='';
   cargarPoblacion():void {
     this.http.post<any>(this.url(),{accion:'tp_catalogoPoblacion'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(r?.status==='success')this.recibirPoblacion(r);else this.errorPoblacion=r?.mensaje||'No se pudo calcular la población.';this.refresh();},
+      next:r=>{recibirEtiquetasGrupos(r);if(r?.status==='success')this.recibirPoblacion(r);else this.errorPoblacion=r?.mensaje||'No se pudo calcular la población.';this.refresh();},
       error:e=>{this.errorPoblacion=this.fallo(e);this.refresh();}
     });
   }
@@ -144,7 +146,7 @@ export class AdministracionPage implements OnInit {
     if(this.guardandoPoblacion||!this.carreraVincular)return;
     this.guardandoPoblacion=true;this.errorPoblacion='';this.mensajePoblacion='';this.refresh();
     this.http.post<any>(this.url(),{accion:'tp_vincularCarreraArea',id_carrera:Number(this.carreraVincular),id_area:Number(this.areaVincular)},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{this.guardandoPoblacion=false;if(r?.status==='success'){
+      next:r=>{recibirEtiquetasGrupos(r);this.guardandoPoblacion=false;if(r?.status==='success'){
         this.recibirPoblacion(r);this.mensajePoblacion=r.mensaje||'Asignación actualizada.';
         if(this.tabla==='edificios')this.cargar();
       }else this.errorPoblacion=r?.mensaje||'No se pudo guardar la asignación.';this.refresh();},
@@ -154,13 +156,12 @@ export class AdministracionPage implements OnInit {
 
   private extra(accion:string,parametros:Record<string,unknown>={},ok?:(r:any)=>void):void {
     this.errorExtras='';this.http.post<any>(this.url(),{accion,...parametros},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(r?.status==='success'){ok?.(r);this.mensajeExtras=r.mensaje||'';} else this.errorExtras=r?.mensaje||'No se pudo completar la operación.';this.refresh();},
+      next:r=>{recibirEtiquetasGrupos(r);if(r?.status==='success'){ok?.(r);this.mensajeExtras=r.mensaje||'';} else this.errorExtras=r?.mensaje||'No se pudo completar la operación.';this.refresh();},
       error:e=>{this.errorExtras=this.fallo(e);this.refresh();}
     });
   }
   cargarExtras():void {
     this.extra('tp_clavesPendientes',{},r=>this.solicitudesClave=r.solicitudes||[]);
-    this.extra('tp_solicitudesEdicionAdmin',{},r=>this.solicitudesNota=(r.solicitudes||[]).filter((s:any)=>s.estado==='PENDIENTE'));
     this.extra('tp_cargasPendientesAdmin',{},r=>this.solicitudesCarga=r.solicitudes||[]);
   }
   @ViewChild('formularioEditor', { read: ElementRef }) private formularioEditor?: ElementRef<HTMLElement>;
@@ -196,10 +197,6 @@ export class AdministracionPage implements OnInit {
     this.refresh();
     this.panelRestablecer?.nativeElement.scrollIntoView({ behavior:'smooth', block:'start' });
   }
-  resolverNota(id:number,aprobar:boolean):void {
-    if(!window.confirm(aprobar?'¿Autorizar una única corrección?':'¿Rechazar esta corrección?'))return;
-    this.extra('tp_resolverEdicionAdmin',{id_solicitud:id,aprobar},()=>this.cargarExtras());
-  }
   resolverCarga(id:number,aprobar:boolean):void {
     if(!window.confirm(aprobar?'¿Autorizar la carga tras comprobar los requisitos?':'¿Rechazar la solicitud de carga?'))return;
     this.extra('tp_resolverCargaAdmin',{id_solicitud:id,aprobar},()=>this.cargarExtras());
@@ -221,6 +218,7 @@ export class AdministracionPage implements OnInit {
     if(!this.actual)return '';
     const valor=this.actual[c.nombre];
     if(valor===null||valor===undefined||valor==='')return 'No registrado';
+    if(c.nombre==='id_grupo'||c.nombre==='fk_grupo')return nombreGrupoOriginal(valor);
     if(c.nombre.startsWith('fk_'))return this.referencias[c.nombre]?.find(r=>String(r.valor)===String(valor))?.etiqueta||String(valor);
     return String(valor);
   }
@@ -284,7 +282,7 @@ export class AdministracionPage implements OnInit {
   // Se respeta el valor real de la BD: por ejemplo "plaza" puede mostrarse como "Base (plaza)".
   opcionesCampo(c:Columna):Referencia[]{
     if(c.nombre.startsWith('fk_'))return (this.referencias[c.nombre]||[]).map(x=>({
-      valor:['fk_grupo','fk_alumno'].includes(c.nombre)?String(x.valor):Number(x.valor),etiqueta:x.etiqueta
+      valor:['fk_grupo','fk_alumno'].includes(c.nombre)?String(x.valor):Number(x.valor),etiqueta:c.nombre==='fk_grupo'?nombreGrupoOriginal(x.valor):x.etiqueta
     }));
     if(c.nombre==='dia_semana')return ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'].map(x=>({valor:x,etiqueta:x}));
     if(c.nombre==='estatus')return ['activo','inactivo'].map(x=>({valor:x,etiqueta:this.etiquetaOpcion(c.nombre,x)}));
@@ -308,7 +306,7 @@ export class AdministracionPage implements OnInit {
     if(t==='activo')return 'Activo';if(t==='inactivo')return 'Inactivo';
     return valor.charAt(0).toUpperCase()+valor.slice(1).replaceAll('_',' ');
   }
-  nombreReferencia(campo:string,valor:any):string{return valor==null||valor===''?'Sin referencia única':this.referencias[campo]?.find(r=>String(r.valor)===String(valor))?.etiqueta||String(valor);}
+  nombreReferencia(campo:string,valor:any):string{if(campo==='fk_grupo' && valor!=null)return nombreGrupoOriginal(valor);return valor==null||valor===''?'Sin referencia única':this.referencias[campo]?.find(r=>String(r.valor)===String(valor))?.etiqueta||String(valor);}
   resumen(r:Record<string,any>):string{
     if(this.tabla==='edificios')return String(r['nombre_edificio']||'Edificio')+' · '+Number(r['poblacion']||0)+' personas';
     if(this.tabla==='usuarios')return String(r['correo']||'')+' · '+String(r['rol']||'');
@@ -324,7 +322,7 @@ export class AdministracionPage implements OnInit {
   cambiarTabla():void{this.actual=null;this.filtro='';this.pagina=0;this.cargar();if(this.tabla==='edificios'||this.tabla==='areas')this.cargarPoblacion();}
   cargarCuentas():void{
     this.http.post<any>(this.url(),{accion:'listarCuentasAdmin'},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(r?.status==='success')this.cuentas=Array.isArray(r.cuentas)?r.cuentas:[];else this.error=r?.mensaje||'No se pudieron cargar las cuentas.';this.refresh();},
+      next:r=>{recibirEtiquetasGrupos(r);if(r?.status==='success')this.cuentas=Array.isArray(r.cuentas)?r.cuentas:[];else this.error=r?.mensaje||'No se pudieron cargar las cuentas.';this.refresh();},
       error:e=>{this.error=this.fallo(e);this.refresh();}
     });
   }
@@ -332,7 +330,7 @@ export class AdministracionPage implements OnInit {
     if(this.restableciendo || !this.cuentaElegida || this.claveTemporal.length<10)return;
     this.restableciendo=true;this.error='';this.mensaje='';
     this.http.post<any>(this.url(),{accion:'restablecerClaveAdmin',id_usuario:Number(this.cuentaElegida),nueva:this.claveTemporal},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{this.restableciendo=false;if(r?.status==='success'){this.mensaje=r.mensaje;this.claveTemporal='';this.cuentaElegida=0;this.cuentaSolicitanteSeleccionada='';this.cuentaSolicitanteId=0;this.cargarExtras();}else this.error=r?.mensaje||'No se pudo cambiar.';this.refresh();},
+      next:r=>{recibirEtiquetasGrupos(r);this.restableciendo=false;if(r?.status==='success'){this.mensaje=r.mensaje;this.claveTemporal='';this.cuentaElegida=0;this.cuentaSolicitanteSeleccionada='';this.cuentaSolicitanteId=0;this.cargarExtras();}else this.error=r?.mensaje||'No se pudo cambiar.';this.refresh();},
       error:e=>{this.restableciendo=false;this.error=this.fallo(e);this.refresh();}
     });
   }
@@ -350,7 +348,7 @@ export class AdministracionPage implements OnInit {
     const version=++this.versionCatalogo;
     this.cargando=true;this.error='';this.mensaje='';this.actual=null;this.refresh();
     this.http.post<any>(this.url(),{accion:'catalogoEditableAdmin',tabla:this.tabla,buscar:this.filtro,pagina:this.pagina},{headers:this.headers()}).pipe(timeout(12000)).subscribe({
-      next:r=>{if(version!==this.versionCatalogo)return;this.cargando=false;
+      next:r=>{recibirEtiquetasGrupos(r);if(version!==this.versionCatalogo)return;this.cargando=false;
         if(r?.status==='success'){this.registros=Array.isArray(r.registros)?r.registros:[];this.columnas=Array.isArray(r.columnas)?r.columnas:[];this.clave=r.clave_primaria||'';this.referencias=r.referencias||{};this.totalRegistros=Number(r.total||0);this.registrosPorPagina=Number(r.tam_pagina||50);if(this.editarControlPendiente){const exacto=this.registros.find(x=>String(x[this.clave])===this.editarControlPendiente);this.editarControlPendiente='';if(exacto)this.editar(exacto);}}
         else this.error=r?.mensaje||'No se pudo consultar.';
         this.refresh();},
@@ -436,7 +434,7 @@ export class AdministracionPage implements OnInit {
     this.guardando=true;
     const accion=this.nuevo?(this.tabla==='areas'?'crearAreaAdmin':this.tabla==='reticulas'?'crearReticulaAdmin':this.tabla==='contratos'?'crearContratoAdmin':'crearRegistroAdmin'):'guardarEdicionAdmin';
     this.http.post<any>(this.url(),{accion,tabla:this.tabla,id:this.identificador,valores,motivo_edicion},{headers:this.headers()}).pipe(timeout(15000)).subscribe({
-      next:r=>{this.guardando=false;if(r?.status==='success'){this.mensaje=r.mensaje||'Guardado.';this.cargar();this.mensaje=r.mensaje||'Guardado.';}else this.error=r?.mensaje||'No se pudo guardar.';this.refresh();},
+      next:r=>{recibirEtiquetasGrupos(r);this.guardando=false;if(r?.status==='success'){this.mensaje=r.mensaje||'Guardado.';this.cargar();this.mensaje=r.mensaje||'Guardado.';}else this.error=r?.mensaje||'No se pudo guardar.';this.refresh();},
       error:e=>{this.guardando=false;this.error=this.fallo(e);this.refresh();}
     });
   }

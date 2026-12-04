@@ -79,7 +79,7 @@
         <button type="button" [class.selected]="seccionDocente === 'grupos'" [attr.aria-current]="seccionDocente === 'grupos' ? 'location' : null" (click)="irASeccionDocente('grupos')"><span>01</span><strong>Mis materias y grupos</strong></button>
         <button type="button" [class.selected]="seccionDocente === 'horarios'" [attr.aria-current]="seccionDocente === 'horarios' ? 'location' : null" (click)="irASeccionDocente('horarios')"><span>02</span><strong>Mis horarios</strong></button>
         <button type="button" [class.selected]="seccionDocente === 'alumnos'" [attr.aria-current]="seccionDocente === 'alumnos' ? 'location' : null" (click)="irASeccionDocente('alumnos')"><span>03</span><strong>Mis alumnos</strong></button>
-        <button type="button" [class.selected]="seccionDocente === 'calificaciones'" [attr.aria-current]="seccionDocente === 'calificaciones' ? 'location' : null" (click)="irASeccionDocente('calificaciones')"><span>04</span><strong>Captura de calificaciones</strong></button>
+        <button type="button" [class.selected]="seccionDocente === 'calificaciones'" [attr.aria-current]="seccionDocente === 'calificaciones' ? 'location' : null" (click)="irASeccionDocente('calificaciones')"><span>04</span><strong>Calificaciones e historial</strong></button>
       </nav>
       <nav *ngIf="rolActual === 'alumno'" class="student-sidebar" aria-label="Navegación del estudiante">
         <div class="side-section-title">ÁREA ESTUDIANTIL</div>
@@ -110,6 +110,25 @@
         <p class="muted" role="status" *ngIf="mensajeClave">{{mensajeClave}}</p>
       </details>
 
+      <section *ngIf="rolActual==='alumno'||rolActual==='docente'" class="password-settings tp-contacto">
+        <button type="button" class="tp-contacto-toggle" (click)="abrirContacto()" [attr.aria-expanded]="contactoAbierto">Mis datos de contacto <span aria-hidden="true">{{contactoAbierto?'−':'+'}}</span></button>
+        <div *ngIf="contactoAbierto" class="tp-contacto-body">
+          <p class="muted">Actualiza tu teléfono, correo personal y domicilio. Para cambios en tu expediente, acude a Control Escolar.</p>
+          <p *ngIf="contactoOcupado && !contactoCargado" role="status">Consultando datos…</p>
+          <p *ngIf="errorContacto" class="ui-state error" role="alert">{{errorContacto}}</p>
+          <ion-button *ngIf="!contactoCargado&&!contactoOcupado" fill="outline" size="small" (click)="consultarContacto()">Volver a intentar</ion-button>
+          <form *ngIf="contactoCargado" (ngSubmit)="guardarContacto()">
+            <div class="tp-contacto-grid">
+              <label *ngFor="let campo of camposContacto">{{campo.nombre}}{{campo.clave!=='numero_interior'?' *':''}}
+                <input [type]="campo.tipo" [name]="campo.clave" [(ngModel)]="contacto[campo.clave]" [maxlength]="campo.max" [required]="campo.clave!=='numero_interior'" [disabled]="contactoOcupado" />
+              </label>
+            </div>
+            <ion-button type="submit" [disabled]="!contactoValido||contactoOcupado">{{contactoOcupado?'Guardando…':'Guardar contacto'}}</ion-button>
+            <p *ngIf="mensajeContacto" role="status">{{mensajeContacto}}</p>
+          </form>
+        </div>
+      </section>
+
       <ng-container *ngIf="rolActual === 'administrador'">
         <section class="admin-lead">
           <div class="lead-index">01 / OPERACIÓN ESCOLAR</div>
@@ -133,7 +152,7 @@
           <button type="button" [class.selected]="seccionDocente === 'grupos'" (click)="irASeccionDocente('grupos')">Mis materias y grupos</button>
           <button type="button" [class.selected]="seccionDocente === 'horarios'" (click)="irASeccionDocente('horarios')">Mis horarios</button>
           <button type="button" [class.selected]="seccionDocente === 'alumnos'" (click)="irASeccionDocente('alumnos')">Alumnos</button>
-          <button type="button" [class.selected]="seccionDocente === 'calificaciones'" (click)="irASeccionDocente('calificaciones')">Captura de calificaciones</button>
+          <button type="button" [class.selected]="seccionDocente === 'calificaciones'" (click)="irASeccionDocente('calificaciones')">Calificaciones e historial</button>
         </nav>
         <section class="metrics" aria-label="Resumen de actividad docente">
           <div><span>GRUPOS ACTIVOS</span><strong>{{ totalGruposDocente }}</strong></div>
@@ -146,8 +165,8 @@
             <p *ngIf="cargandoHorariosDocente">Consultando clases del día…</p>
             <p *ngIf="errorHorariosDocente">{{errorHorariosDocente}}</p>
             <p *ngIf="!cargandoHorariosDocente && !errorHorariosDocente && !clasesDocenteHoy.length">No tienes clases programadas hoy.</p>
-            <div *ngFor="let h of clasesDocenteHoy"><p><b>{{h.hora_inicio}}–{{h.hora_fin}} · {{h.nombre_materia}}</b> · {{h.id_grupo}} · {{h.tipo_salon}} / {{h.nombre_edificio}}</p><ion-button size="small" fill="outline" [disabled]="guardandoAsistencia" (click)="pasarListaHoy(h)">Pasar lista</ion-button><ion-button size="small" fill="clear" [disabled]="guardandoCalificacion" (click)="abrirGrupoDocente(h.id_grupo,h.id_materia,true)">Calificar</ion-button></div>
-            <p *ngIf="proximaClaseDocente as h">Próxima clase programada: {{h.dia_semana}}, {{h.hora_inicio}} · {{h.nombre_materia}} ({{h.id_grupo}}).</p>
+            <div *ngFor="let h of clasesDocenteHoy"><p><b>{{h.hora_inicio}}–{{h.hora_fin}} · {{h.nombre_materia}}</b> · {{ nombreGrupoOriginal(h.id_grupo) }} · {{h.tipo_salon}} / {{h.nombre_edificio}}</p><ion-button size="small" fill="outline" [disabled]="guardandoAsistencia" (click)="pasarListaHoy(h)">Pasar lista</ion-button><ion-button size="small" fill="clear" [disabled]="guardandoCalificacion" (click)="abrirGrupoDocente(h.id_grupo,h.id_materia,true)">Calificar</ion-button></div>
+            <p *ngIf="proximaClaseDocente as h">Próxima clase programada: {{h.dia_semana}}, {{h.hora_inicio}} · {{h.nombre_materia}} ({{ nombreGrupoOriginal(h.id_grupo) }}).</p>
             <p *ngIf="!cargandoAlumnosRelacionados && !errorAlumnosRelacionados">{{pendientesTotalesDocente}} calificaciones finales pendientes.</p>
             <ion-button size="small" fill="outline" [disabled]="cargandoAlumnosRelacionados || guardandoCalificacion || !!errorAlumnosRelacionados" (click)="abrirPendientesDocente()">Revisar pendientes</ion-button>
           </div>
@@ -155,25 +174,29 @@
           <p class="ui-state" *ngIf="cargandoGruposDocente">Consultando grupos…</p>
           <p class="ui-state error" *ngIf="errorGruposDocente" role="alert">{{ errorGruposDocente }}</p>
           <p class="ui-state" *ngIf="!cargandoGruposDocente && !errorGruposDocente && gruposDocente.length === 0">No hay grupos activos asignados.</p>
-          <div class="portal-table-frame" *ngIf="gruposDocente.length > 0"><table class="portal-table mobile-records"><thead><tr><th>Asignatura</th><th>Grupo</th><th>Programa académico</th><th>Semestre</th><th>Créditos</th><th>Cupo</th><th>Estatus</th><th>Acciones</th></tr></thead><tbody><tr *ngFor="let grupo of gruposDocente"><td data-label="Asignatura"><b>{{ grupo.nombre_materia }}</b></td><td data-label="Grupo">{{ grupo.id_grupo }}</td><td data-label="Programa académico">{{ grupo.nombre_carrera }}</td><td data-label="Semestre">{{ grupo.semestre }}</td><td data-label="Créditos">{{ grupo.creditos }}</td><td data-label="Cupo">{{ grupo.capacidad }}</td><td data-label="Estatus"><span class="plain-status">{{ grupo.estatus }}</span></td><td data-label="Acciones"><ion-button size="small" fill="outline" (click)="abrirGrupoDocente(grupo.id_grupo, grupo.id_materia, false)">Alumnos</ion-button><ion-button size="small" fill="clear" (click)="abrirGrupoDocente(grupo.id_grupo, grupo.id_materia, true)">Calificar</ion-button></td></tr></tbody></table></div>
+          <div class="portal-table-frame" *ngIf="gruposDocente.length > 0"><table class="portal-table mobile-records"><thead><tr><th>Asignatura</th><th>Grupo</th><th>Programa académico</th><th>Semestre</th><th>Créditos</th><th>Cupo</th><th>Estatus</th><th>Acciones</th></tr></thead><tbody><tr *ngFor="let grupo of gruposDocente"><td data-label="Asignatura"><b>{{ grupo.nombre_materia }}</b></td><td data-label="Grupo">{{ nombreGrupoOriginal(grupo.id_grupo) }}</td><td data-label="Programa académico">{{ grupo.nombre_carrera }}</td><td data-label="Semestre">{{ grupo.semestre }}</td><td data-label="Créditos">{{ grupo.creditos }}</td><td data-label="Cupo">{{ grupo.capacidad }}</td><td data-label="Estatus"><span class="plain-status">{{ grupo.estatus }}</span></td><td data-label="Acciones"><ion-button size="small" fill="outline" (click)="abrirGrupoDocente(grupo.id_grupo, grupo.id_materia, false)">Alumnos</ion-button><ion-button size="small" fill="clear" (click)="abrirGrupoDocente(grupo.id_grupo, grupo.id_materia, true)">Calificar</ion-button></td></tr></tbody></table></div>
         </section>
         <section *ngIf="seccionDocente === 'horarios'" class="content-section" id="horarios" tabindex="-1">
           <div class="section-top"><div><span class="small-heading">02 / AGENDA</span><h2>Horarios de clase</h2></div><ion-button size="small" fill="outline" [disabled]="cargandoHorariosDocente" (click)="cargarMisHorariosDocente()">Actualizar</ion-button></div>
           <p class="ui-state" *ngIf="cargandoHorariosDocente">Consultando horarios…</p>
           <p class="ui-state error" *ngIf="errorHorariosDocente" role="alert">{{ errorHorariosDocente }}</p>
           <p class="ui-state" *ngIf="!cargandoHorariosDocente && !errorHorariosDocente && horariosDocente.length === 0">No hay horarios registrados para tus grupos.</p>
-          <div class="portal-table-frame" *ngIf="horariosDocente.length > 0"><table class="portal-table mobile-records"><thead><tr><th>Día</th><th>Horario</th><th>Asignatura</th><th>Grupo</th><th>Salón</th><th>Edificio</th><th>Piso</th></tr></thead><tbody><tr *ngFor="let horario of horariosDocente"><td data-label="Día"><strong class="day">{{ horario.dia_semana }}</strong></td><td data-label="Horario" class="hour-cell">{{ horario.hora_inicio }}–{{ horario.hora_fin }}</td><td data-label="Asignatura"><b>{{ horario.nombre_materia }}</b><small>{{ horario.nombre_carrera }}</small></td><td data-label="Grupo">{{ horario.id_grupo }}</td><td data-label="Salón">{{ horario.tipo_salon }}</td><td data-label="Edificio">{{ horario.nombre_edificio }}</td><td data-label="Piso">{{ horario.piso }}</td></tr></tbody></table></div>
+          <div class="portal-table-frame" *ngIf="horariosDocente.length > 0"><table class="portal-table mobile-records"><thead><tr><th>Día</th><th>Horario</th><th>Asignatura</th><th>Grupo</th><th>Salón</th><th>Edificio</th><th>Piso</th></tr></thead><tbody><tr *ngFor="let horario of horariosDocente"><td data-label="Día"><strong class="day">{{ horario.dia_semana }}</strong></td><td data-label="Horario" class="hour-cell">{{ horario.hora_inicio }}–{{ horario.hora_fin }}</td><td data-label="Asignatura"><b>{{ horario.nombre_materia }}</b><small>{{ horario.nombre_carrera }}</small></td><td data-label="Grupo">{{ nombreGrupoOriginal(horario.id_grupo) }}</td><td data-label="Salón">{{ horario.tipo_salon }}</td><td data-label="Edificio">{{ horario.nombre_edificio }}</td><td data-label="Piso">{{ horario.piso }}</td></tr></tbody></table></div>
         </section>
         <section *ngIf="seccionDocente === 'alumnos'" class="content-section" id="alumnos" tabindex="-1">
-          <div class="section-top"><div><span class="small-heading">03 / SEGUIMIENTO</span><h2>Mis alumnos</h2></div><ion-button size="small" fill="outline" [disabled]="cargandoAlumnosRelacionados" (click)="cargarMisAlumnosRelacionados()">Actualizar</ion-button></div>
-          <label>Grupo y materia <select [(ngModel)]="filtroMateriaAlumnos"><option value="">Todos</option><option *ngFor="let g of gruposDocente" [value]="g.id_grupo+'|'+g.id_materia">{{g.nombre_materia}} · {{g.id_grupo}}</option></select></label><div class="notice"><b>Criterio de consulta</b><p>Se muestran alumnos con carga autorizada en el periodo actual y registros académicos del periodo. La asignación del grupo se renueva cada semestre, sin cambiar su clave.</p></div>
+          <div class="section-top"><div><span class="small-heading">03 / SEGUIMIENTO</span><h2>Mis alumnos</h2></div><ion-button size="small" fill="outline" [disabled]="cargandoAlumnosRelacionados || cargandoCalificaciones || guardandoEdicionNota" (click)="cargarMisAlumnosRelacionados(); cargarMisCalificacionesDocente()">Actualizar</ion-button></div>
+          <label>Grupo y materia <select [(ngModel)]="filtroMateriaAlumnos"><option value="">Todos</option><option *ngFor="let g of gruposDocente" [value]="g.id_grupo+'|'+g.id_materia">{{g.nombre_materia}} · {{ nombreGrupoOriginal(g.id_grupo) }}</option></select></label>
           <p class="ui-state" *ngIf="cargandoAlumnosRelacionados">Consultando alumnos…</p>
           <p class="ui-state error" *ngIf="errorAlumnosRelacionados" role="alert">{{ errorAlumnosRelacionados }}</p>
           <p class="ui-state" *ngIf="!cargandoAlumnosRelacionados && !errorAlumnosRelacionados && alumnosRelacionados.length === 0">No se encontraron coincidencias académicas.</p>
-          <div class="portal-table-frame" *ngIf="alumnosRelacionados.length > 0"><table class="portal-table mobile-records"><thead><tr><th>Control</th><th>Nombre del alumno</th><th>Materia</th><th>Grupo de referencia</th><th>Programa académico</th><th>Semestre</th><th>Acción</th></tr></thead><tbody><tr *ngFor="let alumno of alumnosRelacionadosFiltrados"><td data-label="Control">{{ alumno.n_control }}</td><td data-label="Nombre del alumno"><b>{{ alumno.nombre_alumno }}</b></td><td data-label="Materia">{{ alumno.nombre_materia }}</td><td data-label="Grupo de referencia">{{ alumno.id_grupo }}</td><td data-label="Programa académico"><span>{{ alumno.nombre_carrera }}</span><small>{{ alumno.nombre_reticula }}</small></td><td data-label="Semestre">{{ alumno.semestre_actual }}</td><td data-label="Acción"><ion-button *ngIf="alumno.puede_calificar === true" size="small" fill="clear" (click)="calificarAlumnoDirecto(alumno)">Calificar · {{alumno.tipo_curso}}</ion-button><small *ngIf="alumno.puede_calificar !== true">{{alumno.motivo_captura || 'Captura no disponible'}}</small></td></tr></tbody></table></div>
+          <p class="ui-state error" *ngIf="errorCalificacion" role="alert">{{errorCalificacion}}</p><p class="ui-state" *ngIf="mensajeCalificacion" role="status">{{mensajeCalificacion}}</p>
+          <div class="portal-table-frame" *ngIf="alumnosRelacionados.length > 0"><table class="portal-table mobile-records"><thead><tr><th>Control</th><th>Nombre del alumno</th><th>Materia</th><th>Grupo de referencia</th><th>Programa académico</th><th>Semestre</th><th>Acción</th></tr></thead><tbody><tr *ngFor="let alumno of alumnosRelacionadosFiltrados"><td data-label="Control">{{ alumno.n_control }}</td><td data-label="Nombre del alumno"><b>{{ alumno.nombre_alumno }}</b></td><td data-label="Materia">{{ alumno.nombre_materia }}</td><td data-label="Grupo de referencia">{{ nombreGrupoOriginal(alumno.id_grupo) }}</td><td data-label="Programa académico"><span>{{ alumno.nombre_carrera }}</span><small>{{ alumno.nombre_reticula }}</small></td><td data-label="Semestre">{{ alumno.semestre_actual }}</td><td data-label="Acción"><ng-container *ngIf="notaVigenteAlumno(alumno) as c; else capturaAlumno">
+              <ng-container *ngIf="editandoNota !== c.id_kardex; else editorAlumno"><small>{{c.calificacion}} · {{estadoNotaFinal(c.calificacion)}}</small><ion-button size="small" fill="outline" [disabled]="guardandoEdicionNota || cargandoCalificaciones" (click)="editarNotaAlumno(c)">Editar</ion-button></ng-container>
+              <ng-template #editorAlumno><label>Calificación *<input type="number" min="0" max="100" step="1" [(ngModel)]="notaEditada" [disabled]="guardandoEdicionNota" /></label><ion-button size="small" [disabled]="!edicionNotaValida || guardandoEdicionNota" (click)="guardarEdicionNota()">Guardar</ion-button><ion-button size="small" fill="clear" [disabled]="guardandoEdicionNota" (click)="cancelarEdicionNota()">Cancelar</ion-button></ng-template>
+            </ng-container><ng-template #capturaAlumno><ion-button *ngIf="alumno.puede_calificar === true" size="small" fill="clear" [disabled]="cargandoCalificaciones || guardandoEdicionNota" (click)="calificarAlumnoDirecto(alumno)">Calificar · {{alumno.tipo_curso}}</ion-button><small *ngIf="alumno.puede_calificar !== true">{{cargandoCalificaciones?'Consultando calificación…':(alumno.motivo_captura || 'Captura no disponible')}}</small></ng-template></td></tr></tbody></table></div>
           <div class="notice" id="pase-lista-docente"><b>Pase de lista por materia</b><p>Solo aparecen alumnos con inscripción aprobada para el periodo vigente. Puedes registrar asistencia por fecha, sin modificar las calificaciones.</p></div>
           <div class="editorial-form-grid">
-            <label>Materia y grupo *<select [(ngModel)]="ofertaAsistencia" [disabled]="guardandoAsistencia" (ngModelChange)="cargarListaAsistencia()"><option value="">Selecciona materia y grupo</option><option *ngFor="let g of opcionesAsistencia" [value]="g.id_grupo+'|'+g.id_materia">{{g.nombre_materia}} · {{g.id_grupo}}</option></select></label>
+            <label>Materia y grupo *<select [(ngModel)]="ofertaAsistencia" [disabled]="guardandoAsistencia" (ngModelChange)="cargarListaAsistencia()"><option value="">Selecciona materia y grupo</option><option *ngFor="let g of opcionesAsistencia" [value]="g.id_grupo+'|'+g.id_materia">{{g.nombre_materia}} · {{ nombreGrupoOriginal(g.id_grupo) }}</option></select></label>
             <label>Fecha *<input type="date" [(ngModel)]="fechaAsistencia" [disabled]="guardandoAsistencia" (ngModelChange)="cargarListaAsistencia()" /></label>
           </div>
           <p class="ui-state" *ngIf="cargandoAsistencia">Consultando pase de lista…</p>
@@ -184,12 +207,18 @@
           </tbody></table></div>
         </section>
         <section *ngIf="seccionDocente === 'calificaciones'" class="content-section" id="calificaciones-docente" tabindex="-1">
-          <div class="section-top"><div><span class="small-heading">04 / EVALUACIÓN ACADÉMICA</span><h2>Captura de calificaciones</h2></div><ion-button size="small" fill="outline" [disabled]="cargandoCalificaciones" (click)="cargarMisCalificacionesDocente(); cargarMisAlumnosRelacionados()">Actualizar</ion-button></div>
-          <div class="notice"><b>Registro de prueba</b><p>Se aplica únicamente a alumnos relacionados académicamente. No constituye acta oficial ni inscripción confirmada.</p></div>
+          <div class="section-top"><div><span class="small-heading">04 / EVALUACIÓN ACADÉMICA</span><h2>Calificaciones e historial</h2></div><ion-button size="small" fill="outline" [disabled]="cargandoCalificaciones" (click)="cargarMisCalificacionesDocente(); cargarMisAlumnosRelacionados()">Actualizar</ion-button></div>
+          
           <div class="editorial-form-grid">
-            <label>Grupo y materia *<select [ngModel]="calificacionForm.id_grupo ? (calificacionForm.id_grupo+'|'+calificacionForm.id_materia) : ''" (ngModelChange)="seleccionarGrupoMateria($event)" [disabled]="guardandoCalificacion"><option value="">Selecciona una materia y grupo</option><option *ngFor="let g of gruposDocente" [value]="g.id_grupo+'|'+g.id_materia">{{g.nombre_materia}} · Grupo {{g.id_grupo}}</option></select></label>
+            <label>Periodo académico <select [ngModel]="periodoHistorial" (ngModelChange)="cambiarPeriodoHistorial($event)" [disabled]="guardandoEdicionNota || guardandoCalificacion || cargandoCalificaciones">
+              <option *ngIf="!periodosHistorial.length" value="">Sin periodos registrados</option>
+              <option *ngFor="let p of periodosHistorial" [value]="p">{{p}}{{p===periodoDocenteServidor?' · Vigente':' · Consulta'}}</option>
+            </select></label>
+          </div>
+          <ng-container *ngIf="historialVigente">
+          <div class="editorial-form-grid">
+            <label>Grupo y materia *<select [ngModel]="calificacionForm.id_grupo ? (calificacionForm.id_grupo+'|'+calificacionForm.id_materia) : ''" (ngModelChange)="seleccionarGrupoMateria($event)" [disabled]="guardandoCalificacion"><option value="">Selecciona una materia y grupo</option><option *ngFor="let g of gruposDocente" [value]="g.id_grupo+'|'+g.id_materia">{{g.nombre_materia}} · Grupo {{ nombreGrupoOriginal(g.id_grupo) }}</option></select></label>
             <label>Alumno *<select [(ngModel)]="calificacionForm.n_control" [disabled]="!calificacionForm.id_grupo || guardandoCalificacion" (ngModelChange)="calificacionForm.calificacion=null"><option value="">Selecciona alumno</option><option *ngFor="let a of alumnosCalificables" [value]="a.n_control">{{a.nombre_alumno}} · {{a.n_control}}</option></select></label>
-            <label>Periodo vigente<input readonly [value]="periodoAcademicoActual()||'Sin periodo habilitado'" /></label>
             <label>Tipo de curso (automático)<input readonly [value]="tipoCursoAutomatico || 'Selecciona un alumno'" /></label>
             <label>Calificación final de la materia (0–100) *<input type="number" min="0" max="100" step="1" [disabled]="!tipoCursoAutomatico || guardandoCalificacion" [(ngModel)]="calificacionForm.calificacion" /></label>
           </div>
@@ -198,42 +227,34 @@
             <ion-button class="grade-submit" [disabled]="!calificacionLista" (click)="guardarCalificacionDocente()">{{guardandoCalificacion ? 'Guardando…' : 'Guardar calificación final'}}</ion-button>
           </div>
           <p class="student-detail-note" *ngIf="calificacionForm.id_grupo">Pendientes de calificar: {{pendientesGrupoDocente}}</p>
-          <p class="student-detail-note">Se registra una sola calificación final de la materia por alumno y periodo en Kárdex. Una corrección requiere autorización de Administración.</p>
-          <p class="ui-state error" role="alert" *ngIf="errorExtrasDocente">{{errorExtrasDocente}}</p>
-          <p class="ui-state" role="status" *ngIf="mensajeExtrasDocente">{{mensajeExtrasDocente}}</p>
-          <section class="grade-references">
-            <h3>Solicitar corrección de una nota</h3>
-            <p class="muted">La solicitud no cambia la calificación. Administración debe aprobarla y solo permite editar una vez.</p>
-            <p *ngIf="registroCorreccion"><b>{{tipoCorreccion}} · Registro {{registroCorreccion}}</b></p>
-            <label *ngIf="registroCorreccion">Motivo (mínimo 15 caracteres) *<textarea rows="3" maxlength="500" [(ngModel)]="motivoCorreccion" style="width:100%;max-width:100%"></textarea></label>
-            <ion-button size="small" [disabled]="!registroCorreccion||motivoCorreccion.trim().length<15" (click)="enviarCorreccion()">Enviar solicitud</ion-button>
-            <div *ngFor="let sol of solicitudesEdicion" class="registro-admin">
-              <p><b>{{sol.tipo}} · #{{sol.id_registro}}</b> — {{sol.estado}} · {{sol.motivo}}</p>
-              <div *ngIf="sol.estado==='APROBADA'" class="page-actions">
-                <input type="number" min="0" max="100" step="1" placeholder="Nota corregida" aria-label="Nota corregida" [(ngModel)]="notasCorregidas[sol.id_solicitud]" />
-                <ion-button size="small" (click)="guardarCorreccionAutorizada(sol)">Aplicar corrección autorizada</ion-button>
-              </div>
-            </div>
-          </section>
+          </ng-container>
           <p class="ui-state error" *ngIf="errorCalificacion">{{ errorCalificacion }}</p><p class="ui-state" *ngIf="mensajeCalificacion">{{ mensajeCalificacion }}</p>
-          <div class="section-top"><div><span class="small-heading">HISTORIAL</span><h2>Calificaciones registradas</h2></div></div>
+          <div class="section-top"><div><span class="small-heading">HISTORIAL</span><h2>Grupos y alumnos del periodo</h2></div></div>
           <p class="ui-state" *ngIf="cargandoCalificaciones">Consultando registros...</p>
-          <p class="ui-state" *ngIf="!cargandoCalificaciones && !calificacionesDocente.length">Aún no hay calificaciones registradas.</p>
-          <div class="editorial-form-grid" *ngIf="calificacionesDocente.length" style="margin-bottom:12px">
+          <p class="ui-state" *ngIf="!cargandoCalificaciones && !gruposHistorial.length">No hay registros para este periodo.</p>
+          <div class="editorial-form-grid" *ngIf="gruposHistorial.length" style="margin-bottom:12px">
             <label>Materia y grupo
-              <select [(ngModel)]="filtroGrupoHistorial" (ngModelChange)="filtroControlHistorial=''">
+              <select [(ngModel)]="filtroGrupoHistorial" [disabled]="guardandoEdicionNota" (ngModelChange)="filtroControlHistorial='';cancelarEdicionNota()">
                 <option [ngValue]="null">Todos los grupos</option>
-                <option *ngFor="let g of gruposDocente" [ngValue]="g.id_grupo">{{ g.nombre_materia }} · Grupo {{ g.id_grupo }}</option>
+                <option *ngFor="let g of gruposHistorial" [ngValue]="g.id_grupo">{{ g.nombre_materia }} · Grupo {{ nombreGrupoOriginal(g.id_grupo) }}</option>
               </select>
             </label>
             <label>Alumno
-              <select [(ngModel)]="filtroControlHistorial">
+              <select [(ngModel)]="filtroControlHistorial" [disabled]="guardandoEdicionNota" (ngModelChange)="cancelarEdicionNota()">
                 <option value="">Todos los alumnos</option>
                 <option *ngFor="let a of alumnosHistorial" [value]="a.n_control">{{ a.nombre_alumno }} · {{ a.n_control }}</option>
               </select>
             </label>
           </div>
-          <div class="portal-table-frame" *ngIf="calificacionesDocenteFiltradas.length"><table class="portal-table mobile-records"><thead><tr><th>Alumno</th><th>Asignatura</th><th>Periodo</th><th>Tipo</th><th>Calificación</th><th>Corrección</th></tr></thead><tbody><tr *ngFor="let c of calificacionesDocenteFiltradas"><td data-label="Alumno"><b>{{ c.nombre_alumno }}</b><small>{{ c.n_control }}</small></td><td data-label="Asignatura">{{ c.nombre_materia }}</td><td data-label="Periodo">{{ c.periodo }}</td><td data-label="Tipo">{{ c.tipo_calificacion }}</td><td data-label="Calificación"><b>{{ c.calificacion | number:'1.0-2' }}</b><small [class.nota-na]="estadoNotaFinal(c.calificacion) === 'NA — No acreditada'">{{estadoNotaFinal(c.calificacion)}}</small></td><td data-label="Corrección"><button type="button" (click)="solicitarCorreccion('FINAL',c.id_kardex)">Solicitar</button></td></tr></tbody></table></div>
+          <div class="portal-table-frame" *ngIf="calificacionesDocenteFiltradas.length"><table class="portal-table mobile-records"><thead><tr><th>Alumno</th><th>Asignatura y grupo</th><th>Periodo</th><th>Tipo</th><th>Calificación</th><th>Acción</th></tr></thead><tbody>
+            <tr *ngFor="let c of calificacionesDocenteFiltradas"><td data-label="Alumno"><b>{{c.nombre_alumno}}</b><small>{{c.n_control}}</small></td><td data-label="Asignatura y grupo">{{c.nombre_materia}}<small>{{ nombreGrupoOriginal(c.id_grupo) }}</small></td><td data-label="Periodo">{{c.periodo}}</td><td data-label="Tipo">{{c.tipo_calificacion || '—'}}</td>
+            <td data-label="Calificación"><ng-container *ngIf="c.calificacion !== null; else sinNota"><b>{{c.calificacion | number:'1.0-0'}}</b><small [class.nota-na]="c.calificacion<70">{{estadoNotaFinal(c.calificacion)}}</small></ng-container><ng-template #sinNota>Sin calificación</ng-template></td>
+            <td data-label="Acción"><ng-container *ngIf="historialVigente && c.puede_editar && c.id_kardex !== null; else consultaNota">
+              <ion-button size="small" fill="outline" *ngIf="editandoNota!==c.id_kardex" [disabled]="guardandoEdicionNota || guardandoCalificacion" (click)="iniciarEdicionNota(c)">Editar</ion-button>
+              <div *ngIf="editandoNota===c.id_kardex"><label>Nueva calificación *<input type="number" min="0" max="100" step="1" [(ngModel)]="notaEditada" [disabled]="guardandoEdicionNota" /></label><ion-button size="small" [disabled]="!edicionNotaValida || guardandoEdicionNota" (click)="guardarEdicionNota()">{{guardandoEdicionNota?'Guardando…':'Guardar'}}</ion-button><ion-button size="small" fill="clear" [disabled]="guardandoEdicionNota" (click)="cancelarEdicionNota()">Cancelar</ion-button></div>
+            </ng-container><ng-template #consultaNota><small>{{historialVigente?'Pendiente de captura':'Solo consulta'}}</small></ng-template></td></tr>
+          </tbody></table></div>
+
         </section>
       </ng-container>
 
@@ -277,7 +298,7 @@
               <button type="button" (click)="cambiarSeccionAlumno('calificaciones')"><strong>Calificaciones</strong><small>{{ calificacionesAlumno.length }} registros en el historial</small><span aria-hidden="true">↗</span></button>
               <button type="button" (click)="cambiarSeccionAlumno('horario')"><strong>Mi horario y materias</strong><small>Materias que coinciden con tu semestre</small><span aria-hidden="true">↗</span></button>
             </div>
-          <h3>Mis materias inscritas</h3><p class="muted" *ngIf="!horariosInscritosAlumno.length">Todavía no hay horarios de materias autorizadas. Consulta tus solicitudes de carga en Mi horario.</p><div class="portal-table-frame" *ngIf="horariosInscritosAlumno.length"><table class="portal-table mobile-records"><thead><tr><th>Materia</th><th>Grupo</th><th>Docente</th></tr></thead><tbody><tr *ngFor="let m of materiasInscritasResumen"><td data-label="Materia">{{m.nombre_materia}}</td><td data-label="Grupo">{{m.id_grupo}}</td><td data-label="Docente">{{m.nombre_docente || 'No disponible'}}</td></tr></tbody></table></div>
+          <h3>Mis materias inscritas</h3><p class="muted" *ngIf="!horariosInscritosAlumno.length">Todavía no hay horarios de materias autorizadas. Consulta tus solicitudes de carga en Mi horario.</p><div class="portal-table-frame" *ngIf="horariosInscritosAlumno.length"><table class="portal-table mobile-records"><thead><tr><th>Materia</th><th>Grupo</th><th>Docente</th></tr></thead><tbody><tr *ngFor="let m of materiasInscritasResumen"><td data-label="Materia">{{m.nombre_materia}}</td><td data-label="Grupo">{{ nombreGrupoOriginal(m.id_grupo) }}</td><td data-label="Docente">{{m.nombre_docente || 'No disponible'}}</td></tr></tbody></table></div>
           </section>
 
           <section *ngIf="seccionAlumno === 'kardex'" class="content-section student-section">
@@ -334,7 +355,7 @@
             <div class="grade-course-list" *ngIf="materiasCalificadasAlumno.length">
               <details class="grade-course" *ngFor="let materia of materiasCalificadasAlumno; let i = index" [attr.open]="i === 0 ? '' : null">
                 <summary>
-                  <div class="grade-course-name"><span class="grade-course-index">{{ (i + 1).toString().padStart(2, '0') }}</span><div><strong>{{ materia.nombre }}</strong><small>Grupo {{ materia.grupo }} · {{ materia.periodo }} · {{ materia.tipo }}</small></div></div>
+                  <div class="grade-course-name"><span class="grade-course-index">{{ (i + 1).toString().padStart(2, '0') }}</span><div><strong>{{ materia.nombre }}</strong><small>Grupo {{ nombreGrupoOriginal(materia.grupo) }} · {{ materia.periodo }} · {{ materia.tipo }}</small></div></div>
                   <div class="grade-course-trailing"><span class="grade-final-pill" [class.grade-low]="materia.ultimaNota < 70">Final: {{ materia.ultimaNota | number:'1.0-2' }} · {{estadoNotaFinal(materia.ultimaNota)}}</span><span class="grade-chevron" aria-hidden="true">⌄</span></div>
                 </summary>
                 <div class="grade-content">
@@ -343,7 +364,7 @@
                     <div><dt>Materia</dt><dd>{{ materia.nombre }}</dd></div>
                     <div><dt>Docente</dt><dd>{{ materia.docente }}</dd></div>
                     <div><dt>Créditos</dt><dd>{{ materia.creditos }}</dd></div>
-                    <div><dt>Grupo</dt><dd>{{ materia.grupo }}</dd></div>
+                    <div><dt>Grupo</dt><dd>{{ nombreGrupoOriginal(materia.grupo) }}</dd></div>
                     <div><dt>Semestre en retícula</dt><dd>{{ materia.semestre ?? 'No disponible' }}</dd></div>
                     <div><dt>Periodo</dt><dd>{{ materia.periodo }}</dd></div>
                   </dl>
@@ -380,7 +401,7 @@
               <div class="reference-courses">
                 <div *ngFor="let materia of materiasReferenciaSinNota" class="reference-course">
                   <strong>{{ materia.nombre }}</strong><span>{{ materia.creditos }} créditos · Semestre {{ materia.semestre }}</span>
-                  <small>{{ materia.grupos.length ? 'Grupos con horario disponible: ' + materia.grupos.join(', ') : 'Sin grupos con horario en la consulta' }}</small>
+                  <small>{{ materia.grupos.length ? 'Grupos con horario disponible: ' + nombresGruposOriginales(materia.grupos) : 'Sin grupos con horario en la consulta' }}</small>
                   <b>Sin calificación registrada</b>
                 </div>
               </div>
@@ -418,12 +439,12 @@
                       [ngClass]="'weekly-tone-' + bloque.tono"
                       [style.top.px]="bloque.topPx" [style.height.px]="bloque.altoPx"
                       [style.left.%]="bloque.izquierda" [style.width.%]="bloque.ancho"
-                      [attr.aria-label]="bloque.nombre_materia + ', ' + dia.nombre + ', ' + bloque.hora_inicio + ' a ' + bloque.hora_fin + ', grupo ' + bloque.id_grupo + ', ' + bloque.tipo_salon + ', edificio ' + bloque.nombre_edificio"
+                      [attr.aria-label]="bloque.nombre_materia + ', ' + dia.nombre + ', ' + bloque.hora_inicio + ' a ' + bloque.hora_fin + ', grupo ' + nombreGrupoOriginal(bloque.id_grupo) + ', ' + bloque.tipo_salon + ', edificio ' + bloque.nombre_edificio"
                       [attr.title]="bloque.nombre_materia + ' · ' + bloque.hora_inicio + '–' + bloque.hora_fin + ' · ' + bloque.tipo_salon + ' · ' + bloque.nombre_edificio">
                       <div class="weekly-event-body">
                         <time>{{ bloque.hora_inicio }}–{{ bloque.hora_fin }}</time>
                         <strong>{{ bloque.nombre_materia }}</strong>
-                        <span>Grupo {{ bloque.id_grupo }}</span>
+                        <span>Grupo {{ nombreGrupoOriginal(bloque.id_grupo) }}</span>
                         <span>{{ bloque.tipo_salon }} · Piso {{ bloque.piso }}</span>
                         <small>{{ bloque.nombre_edificio }}</small>
                         <small *ngIf="bloque.nombre_docente">{{ bloque.nombre_docente }}</small>
@@ -442,7 +463,7 @@
                     <ng-container *ngFor="let dia of agendaSemanalAlumno">
                       <tr *ngFor="let clase of dia.sesiones">
                         <td data-label="Día"><b>{{ dia.nombre }}</b></td><td data-label="Hora">{{ clase.hora_inicio }}–{{ clase.hora_fin }}</td>
-                        <td data-label="Materia">{{ clase.nombre_materia }}</td><td data-label="Grupo">{{ clase.id_grupo }}</td>
+                        <td data-label="Materia">{{ clase.nombre_materia }}</td><td data-label="Grupo">{{ nombreGrupoOriginal(clase.id_grupo) }}</td>
                         <td data-label="Aula / Salón">{{ clase.tipo_salon }}</td><td data-label="Piso">{{ clase.piso ?? '—' }}</td>
                         <td data-label="Edificio">{{ clase.nombre_edificio }}</td><td data-label="Docente">{{ clase.nombre_docente || 'No disponible' }}</td>
                       </tr>
@@ -458,14 +479,14 @@
               <p role="alert" class="ui-state error" *ngIf="errorOferta">{{errorOferta}}</p>
               <p role="status" class="ui-state" *ngIf="mensajeOferta">{{mensajeOferta}}</p>
               <div class="registro-admin" *ngFor="let g of ofertaAlumno">
-                <div><b>{{g.nombre_materia}} · Grupo {{g.id_grupo}}</b><p>Sem. {{g.semestre}} · Cupo {{g.inscritos}} / {{g.capacidad}}</p><p *ngIf="g.motivo_bloqueo">{{g.motivo_bloqueo}}</p></div>
+                <div><b>{{g.nombre_materia}} · Grupo {{ nombreGrupoOriginal(g.id_grupo) }}</b><p>Sem. {{g.semestre}} · Cupo {{g.inscritos}} / {{g.capacidad}}</p><p *ngIf="g.motivo_bloqueo">{{g.motivo_bloqueo}}</p></div>
                 <ion-button size="small" fill="outline" [disabled]="!!g.motivo_bloqueo||g.inscritos>=g.capacidad" (click)="solicitarCarga(g.id_grupo,g.id_materia)">Solicitar</ion-button>
               </div>
               <h3>Estado de mis solicitudes</h3>
               <p *ngIf="!cargasAlumno.length">Aún no hay solicitudes.</p>
-              <p *ngFor="let c of cargasAlumno"><b>{{c.nombre_materia}}</b> · Grupo {{c.fk_grupo}} · {{c.periodo}} · {{c.estado}}</p>
+              <p *ngFor="let c of cargasAlumno"><b>{{c.nombre_materia}}</b> · Grupo {{ nombreGrupoOriginal(c.fk_grupo) }} · {{c.periodo}} · {{c.estado}}</p>
               <h3 *ngIf="horariosInscritosAlumno.length">Clases de grupos autorizados</h3>
-              <p *ngFor="let h of horariosInscritosAlumno">{{h.dia_semana}} {{h.hora_inicio}}–{{h.hora_fin}} · {{h.nombre_materia}} · Grupo {{h.id_grupo}}</p>
+              <p *ngFor="let h of horariosInscritosAlumno">{{h.dia_semana}} {{h.hora_inicio}}–{{h.hora_fin}} · {{h.nombre_materia}} · Grupo {{ nombreGrupoOriginal(h.id_grupo) }}</p>
             </section>
           </section>
         </ng-container>

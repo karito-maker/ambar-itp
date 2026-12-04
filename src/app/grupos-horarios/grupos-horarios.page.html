@@ -71,9 +71,9 @@
     <section class="panel org-card">
       <div class="org-step">SELECCIÓN Y EDICIÓN</div><h3>Seleccionar un grupo</h3>
       <p class="muted">Consulta y actualiza la asignación del grupo.</p>
-      <ion-item><ion-select name="grupo" label="Grupo *" labelPlacement="floating" [(ngModel)]="oferta.id_grupo" (ionChange)="seleccionarGrupo()"><ion-select-option *ngFor="let g of grupos" [value]="g.id_grupo">{{g.id_grupo}} · {{g.total_materias}} materias · máximo {{g.capacidad}}</ion-select-option></ion-select></ion-item>
+      <ion-item><ion-select name="grupo" label="Grupo *" labelPlacement="floating" [(ngModel)]="oferta.id_grupo" (ionChange)="seleccionarGrupo()"><ion-select-option *ngFor="let g of grupos" [value]="g.id_grupo">{{ nombreGrupoOriginal(g.id_grupo) }} · {{g.nombre_materia || "Sin materia"}} · {{g.total_materias}} materias · máximo {{g.capacidad}}</ion-select-option></ion-select></ion-item>
       <div class="org-metric" *ngIf="grupoSeleccionado"><span><strong>{{grupoSeleccionado.total_materias}}</strong> materias</span><span><strong>{{grupoSeleccionado.total_sesiones}}</strong> sesiones</span><span><strong>{{grupoSeleccionado.capacidad}}</strong> lugares</span></div>
-      <div *ngIf="grupoSeleccionado" class="org-helper"><b>Estatus:</b> {{grupoSeleccionado.estatus}}<p *ngIf="grupoSeleccionado.nombre_materia">Materia principal: {{grupoSeleccionado.nombre_materia}} · {{grupoSeleccionado.nombre_docente}} · {{grupoSeleccionado.nombre_salon}} · {{grupoSeleccionado.horario_referencia}}</p><p *ngIf="!grupoSeleccionado.nombre_materia">Completa la asignación en Programar una materia.</p></div>
+      <div *ngIf="grupoSeleccionado" class="org-helper"><b>Estatus:</b> {{grupoSeleccionado.estatus}}<p *ngIf="grupoSeleccionado.nombre_materia">Materia: {{grupoSeleccionado.nombre_materia}} · {{grupoSeleccionado.nombre_docente}} · {{grupoSeleccionado.nombre_salon}} · {{grupoSeleccionado.horario_referencia}}</p><p *ngIf="!grupoSeleccionado.nombre_materia">Completa su asignación académica.</p></div>
       <div class="org-edit-cap" *ngIf="grupoSeleccionado"><ion-item><ion-input name="editarCupo" type="number" min="1" max="30" label="Editar capacidad (máximo 30)" labelPlacement="floating" [(ngModel)]="cupoActual"></ion-input></ion-item><ion-button size="small" fill="outline" (click)="guardarCapacidad()" [disabled]="guardando">Guardar capacidad</ion-button></div>
       <p *ngIf="!oferta.id_grupo" class="org-helper">Selecciona un grupo para consultar sus datos.</p>
     </section>
@@ -117,18 +117,18 @@
 
   <div id="programacion" class="org-section-label"><span>04</span><h2>Asignación de materias, docentes y horarios</h2></div>
   <section class="panel org-card">
-    <div class="org-step">OFERTA Y HORARIOS</div><h3>Programar una materia {{oferta.id_grupo ? 'en '+oferta.id_grupo : 'en un grupo'}}</h3>
+    <div class="org-step">OFERTA Y HORARIOS</div><h3>Programar el horario {{oferta.id_grupo ? 'en '+nombreGrupoOriginal(oferta.id_grupo) : 'en un grupo'}}</h3>
     <p class="muted">Selecciona un horario del catálogo compatible con los créditos de la materia. Aquí se comprueba la disponibilidad del grupo, docente y salón.</p>
     <p class="org-alert" *ngIf="!oferta.id_grupo">Selecciona primero un grupo en la sección anterior. El formulario permanece visible para que puedas preparar la distribución semanal.</p>
     <div class="org-fields">
-      <ion-item><ion-select name="asignatura" label="Materia *" labelPlacement="floating" [(ngModel)]="oferta.fk_materia" (ionChange)="elegirMateria()"><ion-select-option *ngFor="let m of materias" [value]="m.id_materia">{{m.nombre_materia}} · {{m.creditos}} créditos</ion-select-option></ion-select></ion-item>
-      <ion-item><ion-select name="profesor" label="Docente de la materia *" labelPlacement="floating" [(ngModel)]="oferta.fk_docente"><ion-select-option *ngFor="let d of docentes" [value]="d.id_docente">{{d.nombres || d.nombre}} {{d.apellido_paterno}} {{d.apellido_materno}}</ion-select-option></ion-select></ion-item>
+      <ion-item><ion-select name="asignatura" label="Materia *" labelPlacement="floating" [(ngModel)]="oferta.fk_materia" [disabled]="!!grupoSeleccionado?.fk_materia" (ionChange)="elegirMateria()"><ion-select-option *ngFor="let m of materias" [value]="m.id_materia">{{m.nombre_materia}} · {{m.creditos}} créditos</ion-select-option></ion-select></ion-item>
+      <ion-item><ion-select name="profesor" label="Docente de la materia *" labelPlacement="floating" [(ngModel)]="oferta.fk_docente" [disabled]="!!grupoSeleccionado?.fk_docente"><ion-select-option *ngFor="let d of docentes" [value]="d.id_docente">{{d.nombres || d.nombre}} {{d.apellido_paterno}} {{d.apellido_materno}}</ion-select-option></ion-select></ion-item>
       <ion-item><ion-select name="aula" label="Salón y edificio *" labelPlacement="floating" [(ngModel)]="oferta.fk_salon"><ion-select-option *ngFor="let s of salones" [value]="s.id_salon">{{s.nombre_salon}} · {{s.nombre_edificio}}</ion-select-option></ion-select></ion-item>
     </div>
     <div class="org-schedule">
       <div class="org-schedule-header"><h3>Distribución semanal</h3><span>Créditos: <strong>{{creditos}}</strong> · Horas programadas: <strong [class.org-good]="horasProgramadas===creditos&&creditos>0" [class.org-bad]="horasProgramadas!==creditos">{{horasProgramadas}}</strong></span></div>
       <ion-item><ion-select label="Horario del catálogo *" labelPlacement="stacked" [(ngModel)]="idCatalogo" (ionChange)="elegirCatalogo()"><ion-select-option *ngFor="let h of catalogoCompatible" [value]="h.id_catalogo">{{etiquetaCatalogo(h)}}</ion-select-option></ion-select></ion-item>
-      <div *ngIf="idCatalogo && oferta.fk_materia && !cargando" class="org-alert">
+      <div *ngIf="idCatalogo && oferta.fk_materia && !cargando && !grupoSeleccionado?.fk_docente" class="org-alert">
         <b>Docentes sugeridos</b>
         <p *ngIf="!docentesSugeridos.length">No hay docentes compatibles con área vinculada, contrato vigente y horas disponibles. Puedes revisar la selección manual.</p>
         <div class="org-legacy" *ngFor="let d of docentesSugeridos"><span>{{d.nombres}} {{d.apellido_paterno}} {{d.apellido_materno}} · {{d.nombre_area}} · {{d.carga | number:'1.0-1'}} de {{d.horas_docencia_vigentes}} h programadas</span><ion-button size="small" fill="outline" [disabled]="guardando || oferta.fk_docente===d.id_docente" (click)="elegirDocenteSugerido(d)">{{oferta.fk_docente===d.id_docente?'Seleccionado':'Seleccionar'}}</ion-button></div>
@@ -137,7 +137,7 @@
       <p class="muted" *ngIf="creditos && !catalogoCompatible.length">No hay horarios de {{creditos}} horas. <button type="button" class="org-custom" (click)="irASeccion('catalogo')">Crear horario</button></p>
       <p *ngIf="avisoEmpalmeSemana" class="org-conflict" role="alert">{{avisoEmpalmeSemana}} Selecciona otro horario compatible.</p>
       <div class="org-days"><div class="org-day" *ngFor="let d of semana"><b>{{d.dia_semana}}</b><span>{{d.horas ? (d.hora_inicio+' – '+minutos(d.hora_inicio,d.horas)) : 'Día libre'}}</span></div></div>
-      <p *ngIf="horarioMateriaActual.length" class="org-alert">Se cargaron los días y las horas que esta materia ya tiene registrados ({{horarioMateriaActual.length}} sesiones). Si deseas cambiarlos, confirma a continuación. Las otras asignaturas permanecerán intactas.</p>
+      <p *ngIf="horarioMateriaActual.length" class="org-alert">Se cargaron los días y las horas que esta materia ya tiene registrados ({{horarioMateriaActual.length}} sesiones). Si deseas cambiarlos, confirma a continuación. La materia y el docente se conservan.</p>
       <label class="org-check" *ngIf="horarioMateriaActual.length"><input type="checkbox" [(ngModel)]="oferta.reemplazar"/> Confirmo reemplazar únicamente el horario de esta materia</label>
       <div class="org-schedule-actions"><span class="org-save-done" role="status" *ngIf="horarioSinCambios">✓ Horario actualizado</span><ion-button *ngIf="!horarioSinCambios" (click)="guardarSemana()" [disabled]="!puedeGuardarSemana">{{accionEnCurso==='guardarMateriaGrupoSemana'?'Guardando horario…':(horarioMateriaActual.length?'Guardar cambios en esta materia':'Asignar materia y horario')}}</ion-button></div>
       <p class="org-confirmacion" role="status" *ngIf="mensaje && ultimaAccion==='guardarMateriaGrupoSemana'">{{mensaje}}</p>
@@ -148,25 +148,25 @@
 
   <div id="horario" class="org-section-label"><span>05</span><h2>Horario completo del grupo</h2></div>
   <section class="panel org-card">
-    <h3>{{oferta.id_grupo ? 'Horario completo de '+oferta.id_grupo : 'Selecciona un grupo para consultar su horario'}}</h3>
-    <p class="muted">Se muestran juntas todas las materias del grupo, con sus docentes, aulas, edificios y horas. Cada registro conserva su día de la semana.</p>
+    <h3>{{oferta.id_grupo ? 'Horario completo de '+nombreGrupoOriginal(oferta.id_grupo) : 'Selecciona un grupo para consultar su horario'}}</h3>
+    <p class="muted">Consulta las sesiones semanales, la asignatura, el docente y el salón.</p>
     <div class="org-subjects" *ngIf="materiasDelGrupo.length">
-      <div class="org-subject" *ngFor="let m of materiasDelGrupo"><div><b>{{m.nombre_materia}}</b><small>{{m.nombre_docente}} · {{m.sesiones}} sesiones</small></div><ion-button size="small" fill="clear" color="medium" (click)="retirarMateria(m)" [disabled]="guardando">Retirar</ion-button></div>
+      <div class="org-subject" *ngFor="let m of materiasDelGrupo"><div><b>{{m.nombre_materia}}</b><small>{{m.nombre_docente}} · {{m.sesiones}} sesiones</small></div></div>
     </div>
     <div class="table-scroll" *ngIf="horarioOrdenado.length"><table class="simple-table org-table"><thead><tr><th>Día</th><th>Horario</th><th>Materia</th><th>Docente</th><th>Aula</th></tr></thead><tbody><tr *ngFor="let h of horarioOrdenado"><td>{{h.dia_semana}}</td><td>{{h.hora_inicio}} – {{h.hora_fin}}</td><td>{{h.nombre_materia || 'Pendiente de vincular'}}</td><td>{{h.nombre_docente || 'Pendiente'}}</td><td>{{h.nombre_salon}} · {{h.nombre_edificio}}</td></tr></tbody></table></div>
-    <p class="org-empty" *ngIf="!horarioOrdenado.length">{{oferta.id_grupo?'Este grupo todavía no tiene sesiones programadas. Puedes agregar materias en la sección anterior.':'Crea o selecciona un grupo en la sección 02.'}}</p>
+    <p class="org-empty" *ngIf="!horarioOrdenado.length">{{oferta.id_grupo?'Este grupo todavía no tiene sesiones programadas. Completa su asignación.':'Crea o selecciona un grupo en la sección 02.'}}</p>
     <div class="org-alert" *ngIf="esquemaListo && horariosSinVincular.length">
       <strong>{{horariosSinVincular.length}} horario(s) pendiente(s) de asignación.</strong>
       <p>Selecciona la materia y el docente correspondientes para completar la asignación.</p>
       <div class="org-legacy" *ngFor="let h of horariosSinVincular"><span>{{h.dia_semana}} · {{h.hora_inicio}}–{{h.hora_fin}} · {{h.nombre_salon}}</span><ion-button size="small" fill="outline" [disabled]="guardando||!oferta.fk_materia||!oferta.fk_docente" (click)="vincularSesion(h)">Vincular materia y docente</ion-button></div>
     </div>
   </section>
-  <section class="panel org-card"><h3>Consultar otros grupos</h3><p class="muted">Selecciona un grupo para ver sus materias o actualizar su programación, sin duplicar registros.</p><div class="org-groups"><button type="button" class="org-group" *ngFor="let g of grupos" (click)="oferta.id_grupo=g.id_grupo;seleccionarGrupo()"><strong>{{g.id_grupo}}</strong><span>{{g.total_materias}} materias · {{g.total_sesiones}} sesiones · máximo {{g.capacidad}}</span></button></div><p class="org-empty" *ngIf="!grupos.length">Todavía no hay grupos registrados.</p></section>
+  <section class="panel org-card"><h3>Consultar otros grupos</h3><p class="muted">Selecciona un grupo para consultar su asignatura y actualizar su horario.</p><div class="org-groups"><button type="button" class="org-group" *ngFor="let g of grupos" (click)="oferta.id_grupo=g.id_grupo;seleccionarGrupo()"><strong>{{ nombreGrupoOriginal(g.id_grupo) }}</strong><span>{{g.total_materias}} materias · {{g.total_sesiones}} sesiones · máximo {{g.capacidad}}</span></button></div><p class="org-empty" *ngIf="!grupos.length">Todavía no hay grupos registrados.</p></section>
 
   <div id="inscripciones" class="org-section-label"><span>06</span><h2>Inscribir alumnos en materias</h2></div>
   <section class="panel org-card">
     <h3>Inscripción rápida desde Administración</h3>
-    <p class="muted">Busca al estudiante por nombre o número de control, elige un grupo y confirma sus materias en una sola operación. Las inscripciones se guardan juntas: si una incumple cupo, retícula, prerrequisitos o empalmes, no se realiza ninguna.</p>
+    <p class="muted">Busca al estudiante y selecciona un grupo o confirma la propuesta de carga académica. Se verifican cupo, retícula, prerrequisitos y compatibilidad de horarios.</p>
     <div class="org-inscripcion-rapida">
       <div class="org-buscador-alumno">
         <label class="org-label" for="buscar-alumno">1. Buscar alumno *</label>
@@ -181,7 +181,7 @@
       </div>
       <div>
         <label class="org-label">2. Seleccionar grupo *</label>
-        <ion-item><ion-select aria-label="Grupo para inscripción múltiple" name="grupoLote" placeholder="Elegir un grupo" [(ngModel)]="grupoLote" (ionChange)="elegirGrupoLote()"><ion-select-option *ngFor="let grupo of gruposConOferta" [value]="grupo">{{grupo}}{{esGrupoRecomendado(grupo)?' · Compatible con el alumno':''}}</ion-select-option></ion-select></ion-item>
+        <ion-item><ion-select aria-label="Grupo para inscripción múltiple" name="grupoLote" placeholder="Elegir un grupo" [(ngModel)]="grupoLote" (ionChange)="elegirGrupoLote()"><ion-select-option *ngFor="let grupo of gruposConOferta" [value]="grupo">{{nombreGrupoOriginal(grupo)}}{{esGrupoRecomendado(grupo)?' · Compatible con el alumno':''}}</ion-select-option></ion-select></ion-item>
         <p class="org-helper" role="status" *ngIf="buscandoGrupoRecomendado">Buscando un grupo compatible con su carrera y semestre…</p>
         <p class="org-helper" role="status" *ngIf="textoGrupoRecomendado && !buscandoGrupoRecomendado">{{textoGrupoRecomendado}}</p>
         <p class="org-conflict" role="alert" *ngIf="errorGrupoRecomendado">No se pudo verificar el grupo: {{errorGrupoRecomendado}}</p>
@@ -190,7 +190,7 @@
     <div class="org-lote-materias" *ngIf="inscripcion.n_control && !buscandoGrupoRecomendado && (paqueteReinscripcion.length || motivoReinscripcion)">
       <h3>Propuesta de reinscripción entre grupos</h3>
       <p class="muted" *ngIf="paqueteReinscripcion.length">Materias pendientes de distintos grupos, compatibles con el horario y expediente. Puedes usar esta opción en lugar de inscribir un solo grupo. Revisa la carga antes de confirmar. Periodo: {{periodoReinscripcion}}.</p>
-      <label class="org-materia-lote" *ngFor="let m of paqueteReinscripcion"><input type="checkbox" [(ngModel)]="m.seleccionada" [ngModelOptions]="{standalone:true}" [disabled]="guardando"/><span><strong>{{nombreMateriaCarga(m.id_materia)}} · {{m.id_grupo}}</strong><small *ngFor="let h of m.sesiones">{{h.dia_semana}} {{h.hora_inicio}}–{{h.hora_fin}}</small></span></label>
+      <label class="org-materia-lote" *ngFor="let m of paqueteReinscripcion"><input type="checkbox" [(ngModel)]="m.seleccionada" [ngModelOptions]="{standalone:true}" [disabled]="guardando"/><span><strong>{{nombreMateriaCarga(m.id_materia)}} · {{ nombreGrupoOriginal(m.id_grupo) }}</strong><small *ngFor="let h of m.sesiones">{{h.dia_semana}} {{h.hora_inicio}}–{{h.hora_fin}}</small></span></label>
       <ion-button *ngIf="paqueteReinscripcion.length" expand="block" fill="outline" [disabled]="guardando || !paqueteSeleccionado.length" (click)="confirmarReinscripcion()">{{accionEnCurso==='tp_confirmarReinscripcion'?'Validando carga…':'Confirmar '+paqueteSeleccionado.length+' materias propuestas'}}</ion-button>
       <p class="org-helper" *ngIf="motivoReinscripcion">{{motivoReinscripcion}}</p>
       <p class="org-confirmacion" role="status" *ngIf="mensaje && ultimaAccion==='tp_confirmarReinscripcion'">{{mensaje}}</p>
@@ -200,7 +200,7 @@
       <p class="org-label">3. Confirmar las materias del grupo ({{materiasLote.length}} seleccionadas)</p>
       <label class="org-materia-lote" *ngFor="let h of materiasDelGrupoLote">
         <input type="checkbox" [checked]="estaEnLote(h.fk_materia)" (change)="alternarMateriaLote(h.fk_materia,$any($event.target).checked)" />
-        <span><strong>{{h.nombre_materia}}</strong><small>{{h.nombre_docente || 'Docente asignado'}} · {{h.fk_grupo}}</small></span>
+        <span><strong>{{h.nombre_materia}}</strong><small>{{h.nombre_docente || 'Docente asignado'}} · {{ nombreGrupoOriginal(h.fk_grupo) }}</small></span>
       </label>
     </div>
     <ion-button expand="block" (click)="inscribirLote()" [disabled]="guardando || !inscripcion.n_control || !grupoLote || !materiasLote.length">
@@ -214,7 +214,7 @@
     <h3>Inscribir una sola materia</h3>
     <p class="muted">Para una inscripción individual, conserva el alumno seleccionado arriba y elige una materia específica.</p>
     <form (ngSubmit)="inscribirAlumno()">
-      <ion-item><ion-select name="ofertaInscripcion" label="Grupo y materia *" labelPlacement="floating" [ngModel]="inscripcion.id_grupo+'|'+inscripcion.id_materia" (ngModelChange)="seleccionarOfertaInscripcion($event)"><ion-select-option *ngFor="let h of ofertasInscripcion" [value]="h.fk_grupo+'|'+h.fk_materia">{{h.fk_grupo}} · {{h.nombre_materia}} · {{h.nombre_docente || h.docente}}</ion-select-option></ion-select></ion-item>
+      <ion-item><ion-select name="ofertaInscripcion" label="Grupo y materia *" labelPlacement="floating" [ngModel]="inscripcion.id_grupo+'|'+inscripcion.id_materia" (ngModelChange)="seleccionarOfertaInscripcion($event)"><ion-select-option *ngFor="let h of ofertasInscripcion" [value]="h.fk_grupo+'|'+h.fk_materia">{{ nombreGrupoOriginal(h.fk_grupo) }} · {{h.nombre_materia}} · {{h.nombre_docente || h.docente}}</ion-select-option></ion-select></ion-item>
       <ion-item><ion-input name="controlInscripcion" label="Número de control *" labelPlacement="floating" [(ngModel)]="inscripcion.n_control" inputmode="numeric" maxlength="6" pattern="[0-9]{1,6}" (ionInput)="limitarControlInscripcion($event)" required></ion-input></ion-item>
       <ion-button type="submit" expand="block" [disabled]="guardando||!inscripcion.n_control.trim()||!inscripcion.id_grupo||!inscripcion.id_materia">{{accionEnCurso==='tp_inscribirAlumnoAdmin'?'Inscribiendo alumno…':'Autorizar inscripción individual'}}</ion-button>
     </form>

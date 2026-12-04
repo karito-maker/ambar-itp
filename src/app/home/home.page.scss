@@ -443,3 +443,10 @@ ion-content { --background:#f6f4ef; --color:#282729; }
 
 .nota-na { color: #8e3c44; font-weight: 600; }
 .grade-final-pill { white-space: normal; text-align: center; }
+
+.tp-contacto-toggle{display:flex;justify-content:space-between;align-items:center;width:100%;background:transparent;color:inherit;text-align:left;font:inherit;font-weight:600;padding:0;border:0;cursor:pointer;}
+.tp-contacto-body{padding-top:12px;}
+.tp-contacto-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0;}
+.tp-contacto-grid label{display:flex;flex-direction:column;gap:5px;font-size:.9rem;}
+.tp-contacto-grid input{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d6cbcf;border-radius:5px;background:var(--ion-background-color,#fff);color:var(--ion-text-color,#30252b);font:inherit;}
+@media(max-width:640px){.tp-contacto-grid{grid-template-columns:1fr;}}

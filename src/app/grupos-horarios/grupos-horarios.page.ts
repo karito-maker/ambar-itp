@@ -1,3 +1,4 @@
+import { recibirEtiquetasGrupos, nombreGrupoOriginal, nombresGruposOriginales } from '../shared/grupos-originales';
 import { SiteFooterComponent } from '../shared/site-footer/site-footer.component';
 import { Component, OnInit, ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -15,6 +16,8 @@ type Dia = {dia_semana:string; horas:number; hora_inicio:string};
   imports: [SiteFooterComponent, CommonModule,FormsModule,RouterLink,IonHeader,IonToolbar,IonTitle,IonContent,IonButton,IonItem,IonInput,IonSelect,IonSelectOption]
 })
 export class GruposHorariosPage implements OnInit {
+  readonly nombreGrupoOriginal = nombreGrupoOriginal;
+  readonly nombresGruposOriginales = nombresGruposOriginales;
   limitarControlInscripcion(event:any):void { const valor=String(event.detail.value ?? "").replace(/\D/g, "").slice(0,6); this.inscripcion.n_control=valor; if(event.target.value!==valor)event.target.value=valor; }
   alumnosInscripcion:any[]=[]; inscripcionesAutorizadas:any[]=[]; inscripcion={n_control:'',id_grupo:'',id_materia:0};
   // Alta rápida: seleccionar estudiante y materias del mismo grupo, una sola confirmación.
@@ -124,7 +127,7 @@ export class GruposHorariosPage implements OnInit {
   }
   private consultar(accion:string,alRecibir:(r:any)=>void,actual:number):void{
     this.http.post<any>(this.url(),{accion},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
-      next:r=>{
+      next:r=>{recibirEtiquetasGrupos(r);
         if(actual!==this.carga)return;
         if(r?.status==='success')alRecibir(r);
         else this.error=r?.mensaje||'No se pudo cargar el catálogo.';
@@ -150,7 +153,7 @@ export class GruposHorariosPage implements OnInit {
   private actualizarInscripciones(idCarga?:number):void{
     this.consultandoInscripciones=true;this.refresh();
     this.http.post<any>(this.url(),{accion:'tp_inscripcionesAdmin'},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
-      next:r=>{
+      next:r=>{recibirEtiquetasGrupos(r);
         if(idCarga!==undefined && idCarga!==this.carga)return;
         this.consultandoInscripciones=false;
         if(r?.status==='success')this.inscripcionesAutorizadas=r.inscripciones||[];
@@ -169,7 +172,7 @@ export class GruposHorariosPage implements OnInit {
     this.actualizarCatalogo('listarCatalogoHorarios',r=>{this.catalogoHorarios=r.catalogo||[];});
     const id=this.carga;
     this.http.post<any>(this.url(),{accion:'listarOrganizacionGrupos'},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
-      next:r=>{
+      next:r=>{recibirEtiquetasGrupos(r);
         if(id!==this.carga)return;
         if(r?.status==='success'){
           this.grupos=r.grupos||[];this.horarios=r.horarios||[];
@@ -183,7 +186,7 @@ export class GruposHorariosPage implements OnInit {
   }
   private actualizarCatalogo(accion:string,asignar:(r:any)=>void):void{
     this.http.post<any>(this.url(),{accion},{headers:this.headers()}).pipe(timeout(20000)).subscribe({
-      next:r=>{if(r?.status==='success')asignar(r);else this.error=r?.mensaje||'No se pudo actualizar el catálogo.';this.refresh();},
+      next:r=>{recibirEtiquetasGrupos(r);if(r?.status==='success')asignar(r);else this.error=r?.mensaje||'No se pudo actualizar el catálogo.';this.refresh();},
       error:e=>{this.error=this.errorMsg(e);this.refresh();}
     });
   }
@@ -252,7 +255,7 @@ export class GruposHorariosPage implements OnInit {
     this.buscandoGrupoRecomendado=true;
     this.http.post<any>(this.url(),{accion:'sugerirGrupoInscripcion',n_control:nControl},
       {headers:this.headers()}).pipe(timeout(20000)).subscribe({
-        next:r=>{
+        next:r=>{recibirEtiquetasGrupos(r);
           if(version!==this.versionGrupoRecomendado || this.destroyRef.destroyed)return;
           this.buscandoGrupoRecomendado=false;
           if(r?.status==='success'){
@@ -318,7 +321,7 @@ export class GruposHorariosPage implements OnInit {
       this.temporizadorBusquedaAlumno=null;
       this.http.post<any>(this.url(),{accion:'buscarAlumnoInscripcion',buscar},
         {headers:this.headers()}).pipe(timeout(12000)).subscribe({
-          next:r=>{
+          next:r=>{recibirEtiquetasGrupos(r);
             if(version!==this.versionBusquedaAlumno || this.destroyRef.destroyed)return;
             this.buscandoAlumnos=false;
             if(r?.status==='success'){
@@ -476,7 +479,7 @@ export class GruposHorariosPage implements OnInit {
   }
   get capacidadValida():boolean{return Number.isInteger(Number(this.nuevo.capacidad))&&Number(this.nuevo.capacidad)>=1&&Number(this.nuevo.capacidad)<=30;}
   normalizarCapacidad():void{const v=Number(this.nuevo.capacidad);this.nuevo.capacidad=Number.isFinite(v)?Math.min(30,Math.max(1,Math.trunc(v))):30;this.refresh();}
-  seleccionarGrupo():void{this.idCatalogo=0;this.cupoActual=Number(this.grupoSeleccionado?.capacidad||30);this.oferta.fk_materia=0;this.oferta.fk_docente=0;this.oferta.fk_salon=0;this.oferta.reemplazar=false;this.limpiarHoras();}
+  seleccionarGrupo():void{const g=this.grupoSeleccionado;this.idCatalogo=0;this.cupoActual=Number(g?.capacidad||30);this.oferta.fk_materia=Number(g?.fk_materia||0);this.oferta.fk_docente=Number(g?.fk_docente||0);this.oferta.fk_salon=Number(g?.fk_salon||0);this.oferta.reemplazar=false;this.limpiarHoras();if(this.oferta.fk_materia)this.elegirMateria();}
   elegirMateria():void{
     this.idCatalogo=0;
     this.oferta.reemplazar=false;
@@ -498,8 +501,8 @@ export class GruposHorariosPage implements OnInit {
         }
       }
     } else {
-      this.oferta.fk_docente=0;
-      this.oferta.fk_salon=0;
+      this.oferta.fk_docente=Number(this.grupoSeleccionado?.fk_docente||0);
+      this.oferta.fk_salon=Number(this.grupoSeleccionado?.fk_salon||0);
     }
     this.refresh();
   }
@@ -520,7 +523,7 @@ export class GruposHorariosPage implements OnInit {
     if(this.guardando)return;
     this.guardando=true;this.accionEnCurso=accion;this.ultimaOperacionIntentada=accion;this.error='';this.mensaje='';this.refresh();
     this.http.post<any>(this.url(),{accion,...data},{headers:this.headers()}).pipe(timeout(25000), finalize(()=>{this.guardando=false;this.accionEnCurso='';this.refresh();})).subscribe({
-      next:r=>{
+      next:r=>{recibirEtiquetasGrupos(r);
         this.guardando=false;this.accionEnCurso='';
         if(r?.status==='success'){
           this.mensaje=r.mensaje||'Guardado correctamente.';
@@ -587,7 +590,7 @@ export class GruposHorariosPage implements OnInit {
   crearGrupo():void{
     const id=this.nuevo.id_grupo.trim().toUpperCase();
     if(!/^[A-Z0-9-]{1,10}$/.test(id)||!this.capacidadValida){this.error='Escribe una clave de hasta 10 caracteres y capacidad máxima de 30.';return;}
-    if(this.grupos.some(g=>g.id_grupo===id)){this.error='La clave ya existe. Selecciona el grupo para agregar sus materias.';return;}
+    if(this.grupos.some(g=>g.id_grupo===id)){this.error='La clave ya existe. Selecciona el grupo para consultar o editar su horario.';return;}
     if(!this.nuevoGrupoValido){this.error='Completa materia, docente, salón y horario compatible.';return;}
     this.enviar('crearGrupoOrganizacion',{...this.nuevo,id_grupo:id});
   }

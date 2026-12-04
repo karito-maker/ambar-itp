@@ -14,7 +14,7 @@
 <div class="busqueda-catalogo"><ion-item><ion-input label="Buscar en todos los registros" labelPlacement="floating" [(ngModel)]="filtro" (ngModelChange)="programarBusqueda()" [disabled]="!!actual" (keyup.enter)="buscarCatalogo()" type="search"></ion-input></ion-item><ion-button fill="outline" (click)="buscarCatalogo()" [disabled]="cargando || !!actual">Buscar</ion-button></div>
 <p class="muted">{{totalRegistros}} registros encontrados. Página {{pagina+1}} de {{paginaMax}} (hasta 50 registros por página). Los datos sensibles no se muestran.</p>
 <div *ngIf="!cargando && !actual" class="lista-admin">
-<div class="registro-admin" *ngFor="let r of visibles"><div><b>{{r[clave]}}</b><p>{{resumen(r)}}</p></div><ion-button size="small" fill="outline" (click)="editar(r)">Editar</ion-button></div>
+<div class="registro-admin" *ngFor="let r of visibles"><div><b>{{tabla==='grupos' ? nombreGrupoOriginal(r[clave]) : r[clave]}}</b><p>{{resumen(r)}}</p></div><ion-button size="small" fill="outline" (click)="editar(r)">Editar</ion-button></div>
 <p class="empty-msg" *ngIf="!visibles.length">No hay registros que coincidan.</p></div>
 <div class="page-actions" *ngIf="paginaMax>1">
   <ion-button fill="outline" [disabled]="pagina===0||cargando" (click)="navegarPagina(pagina-1)">Anterior</ion-button>
@@ -40,7 +40,7 @@
 <p class="message-box" *ngIf="mensajePoblacion" role="status">{{mensajePoblacion}}</p>
 <p class="message-box error" *ngIf="errorPoblacion" role="alert">{{errorPoblacion}}</p>
 </section>
-<section class="panel" *ngIf="actual" #formularioEditor id="tecplus-formulario-registro"><div class="page-intro"><div><h2>{{tituloFormulario}}</h2><p *ngIf="!nuevo">Registro {{ identificador }} · Campos con * obligatorios</p></div><ion-button fill="outline" (click)="cancelar()">Cerrar</ion-button></div>
+<section class="panel" *ngIf="actual" #formularioEditor id="tecplus-formulario-registro"><div class="page-intro"><div><h2>{{tituloFormulario}}</h2><p *ngIf="!nuevo">Registro {{ tabla==='grupos' ? nombreGrupoOriginal(identificador) : identificador }} · Campos con * obligatorios</p></div><ion-button fill="outline" (click)="cancelar()">Cerrar</ion-button></div>
 <p class="muted" *ngIf="nuevo && tabla==='reticulas'">La retícula es el plan de estudios de una carrera. Selecciona la carrera, escribe el nombre del plan y su año de inicio. Puedes registrar distintas retículas para la misma carrera.</p>
 <p class="muted" *ngIf="tabla==='grupos' || tabla==='docentes' || tabla==='horarios'">Las referencias de grupo y horario se calculan a partir de las sesiones programadas. Cuando existen varias asignaciones, consulta Grupos y horarios para verlas todas.</p><div *ngIf="noEditables.length" class="readonly-fields"><div *ngFor="let c of noEditables" class="readonly-field"><span>{{etiquetaCampo(c)}}</span><strong>{{mostrarValorNoEditable(c)}}</strong></div></div>
 <p class="muted" *ngIf="tabla==='usuarios'">El correo y el perfil de la cuenta pueden revisarse aquí. Para cambiar su contraseña utiliza la sección de restablecimiento seguro al final de Administración.</p>
@@ -74,14 +74,10 @@
 </form>
 <p class="muted">Los datos se comprueban en el servidor. Las contraseñas se gestionan por el flujo seguro de recuperación; los cambios del Kárdex exigen motivo y auditoría.</p>
 </section>
-<section class="panel">
-<h2>Solicitudes para corregir calificaciones</h2> <ion-button size="small" fill="outline" (click)="cargarExtras()">Actualizar solicitudes</ion-button><p class="muted">La autorización es individual, para una sola corrección, y queda registrada con su motivo.</p>
-<div class="registro-admin" *ngFor="let s of solicitudesNota"><div><b>{{s.docente}}</b><p>{{s.tipo}} · Registro {{s.id_registro}} · {{s.motivo}}</p></div><div class="page-actions"><ion-button size="small" (click)="resolverNota(s.id_solicitud,true)">Autorizar</ion-button><ion-button size="small" fill="outline" (click)="resolverNota(s.id_solicitud,false)">Rechazar</ion-button></div></div>
-<p class="muted" *ngIf="!solicitudesNota.length">Sin solicitudes pendientes.</p>
-</section>
+
 <section class="panel">
 <h2>Solicitudes de carga académica</h2><p class="muted">Se verifican nuevamente los prerrequisitos, el periodo y el cupo máximo de 30 antes de autorizar.</p>
-<div class="registro-admin" *ngFor="let s of solicitudesCarga"><div><b>{{s.nombre_materia}} · Grupo {{s.fk_grupo}}</b><p>Alumno: {{s.fk_alumno}} · {{s.periodo}}</p></div><div class="page-actions"><ion-button size="small" (click)="resolverCarga(s.id_solicitud,true)">Autorizar carga</ion-button><ion-button size="small" fill="outline" (click)="resolverCarga(s.id_solicitud,false)">Rechazar</ion-button></div></div>
+<div class="registro-admin" *ngFor="let s of solicitudesCarga"><div><b>{{s.nombre_materia}} · Grupo {{ nombreGrupoOriginal(s.fk_grupo) }}</b><p>Alumno: {{s.fk_alumno}} · {{s.periodo}}</p></div><div class="page-actions"><ion-button size="small" (click)="resolverCarga(s.id_solicitud,true)">Autorizar carga</ion-button><ion-button size="small" fill="outline" (click)="resolverCarga(s.id_solicitud,false)">Rechazar</ion-button></div></div>
 <p class="muted" *ngIf="!solicitudesCarga.length">Sin solicitudes pendientes.</p>
 </section>
 <section class="panel"><h2>Solicitudes de recuperación de acceso</h2>
